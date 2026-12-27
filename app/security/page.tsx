@@ -81,6 +81,17 @@ export default function SecurityPage() {
         />
       </DocSection>
 
+      <DocSection title="When your child uses the screen">
+        <DocList
+          items={[
+            "It runs inside your sign-in, on your device. There is no child account.",
+            "The answers are not in the page your child is looking at. They are sent only when you ask for them.",
+            "No AI is called while your child is answering, and nothing they type is sent to one.",
+            "Of what they type, we keep a number and whether it was right. Words are not kept.",
+          ]}
+        />
+      </DocSection>
+
       <DocSection title="Found a problem?">
         <p>
           Email <span className="text-pop-night">security@aipockettutor.app</span>. Tell us

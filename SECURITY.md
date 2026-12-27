@@ -80,6 +80,31 @@ get an explicit link/grant; we will not relax RLS to enable it.
   automatically, if the opt-in in `supabase/decisions/` is adopted. See
   `docs/SETUP_RUNBOOK.md`.
 
+## A child on the adult's screen
+
+A saved worksheet can be answered on screen at `/practice/<session>`. It runs
+inside the adult's session; there is no child account and no second way in.
+
+- **The answer key is not in the page.** The server component passes the
+  browser the questions and how each is answered, nothing else
+  (`toPracticeItems`). `tests/practicePage.test.ts` fails if a prop is added.
+- **Answers leave the server by three actions only** (`lib/actions/practice.ts`),
+  each checked for sign-in, ownership through RLS, and class profiles:
+  `peekAnswer` (one answer, only for a question answered out loud),
+  `scorePractice` (all of them, once the adult asks), `savePractice`.
+- **No model call** on any of those paths, and the stored answers are never
+  read by code that builds a prompt.
+- **What is stored is decided on the server:** one well-formed number per
+  typed question, nothing for a spoken one, whatever the page sends.
+- **One write path:** `savePractice` saves through `saveCapture` and
+  `save_capture_rows`, idempotent on a capture key.
+- **In the browser:** the rest of the page is inert while a child has the
+  device, Back asks before leaving, and the two controls that end the
+  sitting or reveal the answers need a held press. These turn accidents into
+  questions. They are not a lock, and nothing behind them relies on one.
+- A sitting in progress is kept in `sessionStorage` (this tab, two hours, no
+  answers from the key) so a reload does not lose it.
+
 ## Privacy warning before upload
 
 Every upload page renders this message before any file picker:

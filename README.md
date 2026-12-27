@@ -24,7 +24,8 @@ a note from school, or a quick description), and get back:
 7. Progress tracking with adaptive difficulty
 
 It is **not a chatbot for kids**. It is a quiet co-pilot for the adult who is
-already trying their best.
+already trying their best. The one thing a child does is answer a worksheet,
+on paper or on the adult's screen — see `docs/ONSCREEN_PRACTICE.md`.
 
 ## Who it's for
 
@@ -42,6 +43,8 @@ already trying their best.
 - Secure file upload (with privacy warning)
 - AI analysis result page (fixed 9-section output structure)
 - Worksheet generator (printable, with answer key toggle)
+- The same worksheet on screen: the adult starts it, typed answers are marked,
+  and they go over it together before anything is saved
 - Progress tracking dashboard
 - Parent feedback after each worksheet (too easy / just right / too hard)
 - Stripe-ready subscription placeholder (Single Child / Family up to 4)

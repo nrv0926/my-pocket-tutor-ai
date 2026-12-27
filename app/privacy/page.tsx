@@ -112,12 +112,29 @@ export default function PrivacyPage() {
         />
       </DocSection>
 
-      <DocSection title="Children don't use this app">
+      <DocSection title="Children and the screen">
         <p>
           AI Pocket Tutor is for parents and teachers. Children don&apos;t get logins,
-          and the AI never chats directly with a child. If that ever changes we&apos;ll
-          be extremely loud about it first, and follow COPPA and PIPEDA rules for any
-          feature involving under-13s.
+          and the AI never chats with a child.
+        </p>
+        <p>
+          <strong>What changed on 27 December 2026:</strong> a child can now answer a
+          saved worksheet on your screen instead of on paper, if you choose that. You
+          open it, signed in as yourself, and hand the device over.
+        </p>
+        <DocList
+          items={[
+            "There is still no child account, and nothing for a child to sign in to.",
+            "Nothing your child types is sent to the AI. The questions were written and checked before the screen was handed over.",
+            "We keep the numbers they type and whether each answer was right, so the plan knows what to teach next. Words typed into an answer box are not kept.",
+            "The answers stay off the screen until you ask for them, and nothing is saved until you have gone over it together.",
+            "Every worksheet can still be printed and done on paper.",
+          ]}
+        />
+        <p>
+          We said we would be loud if children ever touched the app, and that we would
+          follow COPPA and PIPEDA rules for any feature involving children under 13.
+          This is that change, and that promise applies to it.
         </p>
       </DocSection>
 

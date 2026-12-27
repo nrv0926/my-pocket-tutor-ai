@@ -19,6 +19,28 @@ It is **not**:
 If a proposed feature drifts from "help an adult know what to teach next,"
 push back before building it.
 
+**One thing a child does do: answer a saved worksheet on the adult's screen**
+(`/practice`). Decided by the owner on 2026-12-27; it makes *Worksheet* and
+*Track* better, and every worksheet can still be printed. The line it must
+not cross is fixed, and each part of it has a test:
+
+- The adult opens it, signed in as themselves, on their own device. No child
+  account, no join code, no route for a child outside `/practice`.
+- No model call while a child is on the screen, and nothing a child types is
+  ever sent to the model. The questions were written and checked beforehand.
+- The answer key stays on the server until the adult asks for it. The page
+  hands the browser questions only — everything a server component passes a
+  client component is in the page source. `tests/practicePage.test.ts` fails
+  if that changes.
+- Only a typed answer is marked by machine, and only when the mark is
+  certain. Anything spoken, drawn or written is the adult's to mark, and the
+  adult can overrule any mark before it is saved.
+- What is stored of a child's typing is one number, decided on the server.
+  Never words.
+- It saves through `saveCapture`, the same path the paper capture card uses.
+  Do not add a second way into `item_observations`.
+- A class does it on paper.
+
 ## 2. Coding standards
 
 - **Next.js App Router** + **TypeScript strict** + **Tailwind**.
@@ -194,7 +216,8 @@ and a tab strip prints whichever tab happened to be open.
 ## 8. What NOT to build yet
 
 - No social features, leaderboards, or sharing.
-- No child-facing chat or child login.
+- No child-facing chat or child login. (Answering a worksheet on the adult's
+  screen is neither — see §1 for exactly what that is.)
 - No teacher dashboards (Phase 4).
 - No PDF export (Phase 3) — print stylesheet only at MVP.
 - No multi-curriculum switcher (Phase 5).

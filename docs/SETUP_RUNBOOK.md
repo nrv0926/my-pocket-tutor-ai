@@ -235,6 +235,14 @@ decisions that are Nicolas's, not yours.
    exception to the rule in §6, which is why it is a decision and not a
    default. `supabase/tests/auth-identity.sql` tests it.
 
+1. **Children's privacy, now that a child can touch the screen.** On-screen
+   practice (`/practice`) was built on 2026-12-27. The privacy page describes
+   it truthfully and repeats the standing promise to follow COPPA and PIPEDA
+   for anything involving under-13s. Two things are yours and are not done:
+   have that wording checked by someone qualified, and email account holders
+   before it goes live, because the page promises that for any change to it.
+   Nothing in the code depends on the answer; whether to ship it does.
+
 4. **`C-07`: correcting a mis-tap.** Every save takes the next attempt
    number and only attempt 1 counts, so a mis-tap is permanent and the
    correction is ignored by the engine. Should correcting edit attempt 1, or

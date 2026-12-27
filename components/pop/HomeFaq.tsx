@@ -1,7 +1,7 @@
 const FAQS = [
   {
     q: "Is this for my child to use?",
-    a: "No. AI Pocket Tutor is for you — the grown-up. There's no child login and the AI never chats with a kid. You get the plan; you decide how to use it.",
+    a: "It's for you — the grown-up. You get the plan and decide how to use it. If you like, your child can answer the worksheet on your screen instead of on paper: you start it, and you go over it together. There's no child login and the AI never chats with a kid.",
   },
   {
     q: "Do you need my child's real name?",

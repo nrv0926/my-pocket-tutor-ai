@@ -15,6 +15,8 @@ parent of a single K–6 child in Ontario.
 - Manual input + secure upload (with privacy warning).
 - AI analysis using the fixed 9-section output.
 - Worksheet generator (5–8 questions, answer key, print stylesheet).
+- The same worksheet answered on the adult's screen (added 2026-12-27; see
+  "On-screen practice" below).
 - Progress dashboard with adaptive difficulty.
 - Stripe-ready subscription placeholder (Single Child / Family up to 4).
 
@@ -257,6 +259,11 @@ Parts 3 and 4 are not ours and will not become ours. A video library is a
 content business, not a planning tool. A child tapping a screen is the
 permanent non-goal at the top of this file and the one CLAUDE.md §1 and §8
 both name — it is Phase 7 at the earliest, and then only supervised.
+
+> **Superseded in part, 2026-12-27.** The owner decided a child may answer a
+> saved worksheet on the adult's screen; see "On-screen practice" below. What
+> this paragraph rules out still stands: a child-facing *app* — games, a
+> child's own login, progress to collect — is not ours.
 
 Parts 1 and 2 are ours, and part 1 is mostly already built.
 
@@ -550,6 +557,66 @@ deliberately did **not** build, in the order it matters:
 - **The test runner.** `vitest` 4.1.5 pulls a `vite` with open advisories.
   They concern the dev server, which this project does not run, and `npm`
   crashes trying to move it; revisit with the framework upgrade.
+
+---
+
+## On-screen practice — 2026-12-27
+
+**The decision.** Asked whether children use this directly on a screen, the
+owner's answer was: yes, and keep the option to print. That overrides what
+this file said in September, and CLAUDE.md §1 now says exactly what it means.
+
+**What was built.** A saved worksheet can be answered at `/practice/<id>`:
+the adult starts it and hands the device over; the child sees one question to
+a screen; a typed number is marked by machine and anything spoken is marked
+by the adult; the child hands it back; the adult asks for the answers and
+they go over it together; the adult can overrule any mark; then it is saved,
+through the same path as the paper capture card. Print is unchanged, and a
+class only gets print. Detail, and what was and was not verified, is in
+`docs/ONSCREEN_PRACTICE.md`.
+
+**The limit worth being honest about.** A screen can mark a typed number. It
+cannot hear a child read. So maths largely marks itself, and K–3 reading is
+still the adult tapping right or wrong while the child reads from the screen
+instead of from paper. That is a real but modest gain for reading.
+
+### Before real families use it — the owner's to do
+
+- **Have the children's-privacy wording checked.** The privacy page promised
+  to follow COPPA and PIPEDA for any feature involving under-13s. That
+  promise now has something to apply to. The page says truthfully what
+  happens; whether that satisfies either law is a lawyer's answer, not a
+  developer's.
+- **Email account holders before it goes live.** The privacy page says any
+  change to it is emailed first. This is a change to it.
+- **The landing page and pricing.** The K–3 landing page already sells
+  on-screen practice, at prices this app does not charge. One of the two
+  needs to change.
+
+### Deliberately not built — next slices, in the order they matter
+
+- **Tap-to-choose questions.** Multiple choice needs the generator to
+  produce choices with stable ids (the assessment handoff's item snapshot)
+  and `validateChoices()` to check them. It is a prompt and schema change,
+  so the prompt version moves. Until then a question with words for an
+  answer is the adult's to mark.
+- **Keep the machine's first mark beside the adult's.** The handoff asks for
+  "both the original suggestion and the confirmed score". The column exists
+  (`item_observations.suggested_score`); `save_capture_rows` does not write
+  it. For now the server logs how many marks were overruled per sitting,
+  which is the number that says whether the marking can be trusted.
+- **Save each answer as it is given.** The handoff asks for autosave by item.
+  A sitting survives a reload because the browser tab keeps it, and is lost
+  if the tab is closed. Saving per item on the server means a new table or a
+  draft status, so it is its own migration.
+- **The decodable passage on screen.** A plan with a decodable text shows it
+  on the plan page and in print, not in `/practice`.
+- **Read the question aloud.** A button that speaks the question would help
+  the youngest. Browser speech can send the text to the browser's vendor,
+  so it needs checking before it is switched on.
+- **Units.** A typed unit that disagrees with the key's is left for the
+  adult; nothing converts 1.2 m to 120 cm.
+- **A levelled worksheet per child in a class.** Classes are paper only.
 
 ---
 

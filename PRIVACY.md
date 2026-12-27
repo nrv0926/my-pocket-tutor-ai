@@ -77,12 +77,38 @@ name it had on your device.
 - **Nobody else.** We do not sell data. We do not run ads. There are no
   third-party trackers in the app.
 
-## Children using the app
+## Children and the screen
 
-The MVP is for **parents and teachers** only. Children do not have logins and
-the AI does not chat directly with kids. If we ever change that, we will be
-extremely loud about it first and follow COPPA / PIPEDA rules for any
-under-13 features.
+AI Pocket Tutor is for **parents and teachers**. Children do not have logins
+and the AI does not chat with a child.
+
+**What changed on 27 December 2026:** a child can answer a saved worksheet on
+the adult's screen instead of on paper, if the adult chooses that. The adult
+opens it, signed in as themselves, and hands the device over.
+
+- There is still no child account, and nothing for a child to sign in to.
+- Nothing a child types is sent to the AI. The questions were written and
+  checked before the screen was handed over, and no model is called while a
+  child is using it.
+- We keep the **numbers** they type and **whether each answer was right**, so
+  the plan knows what to teach next. Words typed into an answer box are not
+  kept: the server stores one well-formed number per typed question, and
+  nothing for a question answered out loud.
+- The answers stay off the screen until the adult asks for them, and nothing
+  is saved until adult and child have gone over it together.
+- A sitting in progress is kept in the browser tab (not on our servers) for
+  up to two hours, so a reload does not lose it. It is cleared when the
+  sitting is saved or left.
+- Every worksheet can still be printed and done on paper.
+
+We said we would be loud if children ever touched the app, and that we would
+follow COPPA / PIPEDA rules for any under-13 feature. This is that change,
+and that promise applies to it.
+
+> **Not yet done, and needed before real families use this:** the wording
+> above has not been reviewed by a privacy lawyer, and account holders have
+> not been emailed about the change (see "Changes" below). Both are the
+> owner's to do. Tracked in `docs/ONSCREEN_PRACTICE.md`.
 
 ## Your rights
 
