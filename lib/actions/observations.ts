@@ -16,9 +16,11 @@ import { aggregateMode, verdictToObservation } from "@/types/progress";
  * never "she can multiply by ten and cannot break a number apart", which
  * is the sentence a next step has to be chosen from.
  *
- * Adult-only. The learner never sees this screen and never signs in; an
- * adult sits with the work and records what they saw. Saving closes the
- * session, and only closed sessions are evidence.
+ * An adult's act. The learner never signs in; an adult sits with the work
+ * and records what they saw — on the capture card for paper, or at the end
+ * of an on-screen sitting (lib/actions/practice.ts), which saves through
+ * here too. Saving closes the session, and only closed sessions are
+ * evidence.
  */
 
 const MODES = ["independent", "prompted", "modelled", "accommodated"] as const;

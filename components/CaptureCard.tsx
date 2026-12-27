@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { newCaptureKey } from "@/lib/captureKey";
 import type { ModeOfSupport } from "@/types/progress";
 import type { Worksheet } from "@/types/session";
 
@@ -13,8 +14,9 @@ import type { Worksheet } from "@/types/session";
  * only the exceptions — so a session that went well is a single tap on
  * Save.
  *
- * Adult-only by construction. There is no child view, no child login, and
- * nothing here is shown to the learner.
+ * The adult's card, for a worksheet done on paper. Nothing here is shown to
+ * the learner. A worksheet done on screen is recorded by /practice instead,
+ * through the same save — see lib/actions/practice.ts.
  */
 
 type Verdict = "correct" | "wrong" | "skipped" | "unsure";
@@ -48,23 +50,6 @@ const MODES: { m: ModeOfSupport; label: string }[] = [
   { m: "modelled", label: "I showed them" },
   { m: "accommodated", label: "Help, but not this skill" },
 ];
-
-/**
- * A fresh capture key. crypto.randomUUID needs a secure context, which
- * localhost and https both are; the fallback keeps a plain-http preview
- * working rather than throwing on a screen whose whole job is one tap.
- */
-function newKey(): string {
-  const c = typeof crypto !== "undefined" ? crypto : undefined;
-  if (c?.randomUUID) return c.randomUUID();
-  const b = new Uint8Array(16);
-  if (c?.getRandomValues) c.getRandomValues(b);
-  else for (let i = 0; i < 16; i += 1) b[i] = Math.floor(Math.random() * 256);
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const hex = [...b].map((n) => n.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
 
 export default function CaptureCard({
   worksheet,
@@ -121,13 +106,13 @@ export default function CaptureCard({
    * C-08). Changing anything after a save mints a new one, because that is
    * a deliberate recapture and should become attempt 2 (C-06).
    */
-  const [captureKey, setCaptureKey] = useState(() => newKey());
+  const [captureKey, setCaptureKey] = useState(() => newCaptureKey());
   const [excluded, setExcluded] = useState(sessionExcluded);
   const [reason, setReason] = useState("");
 
   const set = (i: number, patch: Partial<CaptureRow>) => {
     if (done) {
-      setCaptureKey(newKey());
+      setCaptureKey(newCaptureKey());
       setDone(false);
     }
     setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));

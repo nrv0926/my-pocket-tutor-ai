@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import AnalysisResultCard from "@/components/AnalysisResultCard";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import PlanBridge from "@/components/PlanBridge";
+import WorksheetWays from "@/components/WorksheetWays";
 import WorksheetClient from "@/app/worksheet/[id]/WorksheetClient";
 import CaptureClient from "./CaptureClient";
 import type { Accommodation } from "@/components/CaptureCard";
@@ -16,7 +17,8 @@ export const dynamic = "force-dynamic";
  * The single landing page after an analysis. One scroll, three sections:
  *
  *   1. Analysis     — the 9-section structured plan
- *   2. Worksheet    — printable practice sheet with answer-key toggle
+ *   2. Worksheet    — to do on screen (/practice) or print (/print), with
+ *                     an answer-key toggle for the adult
  *   3. Feedback     — too easy / just right / too hard + completed
  *                     independently → writes progress_records
  *
@@ -71,13 +73,21 @@ export default async function ResultsPage({ params }: { params: { id: string } }
             <LocalTime iso={data.created_at} />
           </p>
         </div>
-        <nav className="flex gap-2 print:hidden">
+        <nav className="flex flex-wrap gap-2 print:hidden">
           <a
             href="#worksheet"
             className="rounded-full border-[3px] border-pop-night bg-white px-4 py-2 text-sm font-medium text-pop-night hover:bg-pop-cream"
           >
             Jump to worksheet
           </a>
+          {!isClass && (
+            <Link
+              href={`/practice/${data.id}`}
+              className="rounded-full border-[3px] border-pop-night bg-white px-4 py-2 text-sm font-medium text-pop-night hover:bg-pop-cream"
+            >
+              Do it on screen
+            </Link>
+          )}
           <Link
             href={`/print/${data.id}`}
             className="rounded-full border-[3px] border-pop-night bg-pop-yellow px-4 py-2 text-sm font-medium text-pop-night hover:bg-pop-cyan"
@@ -118,6 +128,7 @@ export default async function ResultsPage({ params }: { params: { id: string } }
       {/* 3 + 4. Worksheet + feedback (client) */}
       <section id="worksheet" className="scroll-mt-24">
         <h2 className="mb-3 font-display text-2xl text-pop-night">Worksheet</h2>
+        <WorksheetWays sessionId={data.id} nickname={nickname} isClass={isClass} />
         <WorksheetClient
           sessionId={data.id}
           childId={data.child_id}
@@ -126,8 +137,9 @@ export default async function ResultsPage({ params }: { params: { id: string } }
         />
       </section>
 
-      {/* 5. Per-question capture. Adult-only, and only for one learner:
-          a class has no individual items to observe. */}
+      {/* 5. Per-question capture, for a worksheet done on paper. The adult
+          fills it in; a worksheet done on screen (/practice) records itself.
+          Only for one learner: a class has no individual items to observe. */}
       {!isClass && (
         <section id="capture" className="mt-10 scroll-mt-24">
           <CaptureClient
