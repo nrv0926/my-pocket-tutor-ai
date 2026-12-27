@@ -52,6 +52,19 @@ export default function HealthPanel({ health }: { health: Health | null }) {
         />
       </dl>
 
+      {health.checks && (
+        <p className="mt-3 rounded-xl bg-pop-cream px-3 py-2 text-xs text-pop-night">
+          Every plan is checked before it is saved. In these {health.windowDays} days the
+          checks corrected <b>{health.checks.keysCorrected}</b> answer{" "}
+          {health.checks.keysCorrected === 1 ? "key" : "keys"}, removed{" "}
+          <b>{health.checks.itemsDropped}</b>{" "}
+          {health.checks.itemsDropped === 1 ? "question" : "questions"}, and asked the model
+          again <b>{health.checks.askedAgain}</b>{" "}
+          {health.checks.askedAgain === 1 ? "time" : "times"}. Numbers that keep climbing
+          mean the prompt needs attention.
+        </p>
+      )}
+
       {health.quotaBlocked > 0 && (
         <p className="mt-3 rounded-xl bg-pop-cream px-3 py-2 text-xs text-pop-night">
           {health.quotaBlocked} were stopped by the daily cap. That is the cap

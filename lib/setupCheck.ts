@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getServerSupabase, isSupabaseConfigured } from "@/lib/supabaseServer";
+import { UPLOADS_BUCKET } from "@/lib/uploadBucket";
 
 /**
  * Does the database actually have what the deployed code expects?
@@ -28,15 +29,15 @@ export interface SetupCheck {
 
 const MIGRATION = "supabase/migrations/0001_plans_and_uploads.sql";
 const STORAGE = "supabase/storage.sql";
+const HARDENING = "supabase/migrations/0012_pilot_hardening.sql";
 
-/**
- * The same name and the same default the app itself uses, read from the same
- * variable. This probe used to look for a bucket called "uploads", which is
- * not what anything creates or writes to, so a correctly configured project
- * was told its bucket was missing — and pointed at the wrong file to fix it.
- * A setup check that cries wolf is worse than no setup check.
+/*
+ * The bucket probe asks for UPLOADS_BUCKET, the one place that names it. It
+ * used to look for a bucket called "uploads" while the documented setup
+ * created "child-uploads", so a correctly configured project was told its
+ * bucket was missing — and pointed at the wrong file to fix it. A setup
+ * check that cries wolf is worse than no setup check.
  */
-const BUCKET = process.env.SUPABASE_UPLOADS_BUCKET || "child-uploads";
 
 export async function runSetupChecks(): Promise<SetupCheck[]> {
   if (!isSupabaseConfigured()) {
@@ -57,24 +58,27 @@ export async function runSetupChecks(): Promise<SetupCheck[]> {
   // A select against a table that does not exist fails with a distinct
   // code; anything else (including "no rows", which is the normal answer)
   // means the table is there.
-  const table = async (name: string): Promise<CheckStatus> => {
-    const { error } = await supabase.from(name).select("id").limit(1);
+  const table = async (name: string, column = "id"): Promise<CheckStatus> => {
+    const { error } = await supabase.from(name).select(column).limit(1);
     if (!error) return "ok";
-    if (/does not exist|schema cache|relation/i.test(error.message)) return "missing";
+    if (/does not exist|schema cache|relation|column/i.test(error.message)) return "missing";
     // A permission error still proves the table exists.
     return "unknown";
   };
 
-  const [plans, sessions, notes] = await Promise.all([
+  const [plans, sessions, notes, hardening] = await Promise.all([
     table("learning_plans"),
     table("learning_sessions"),
     table("expectation_notes"),
+    // One column stands for the whole of 0012: it arrives in the same file
+    // as the account-deletion policy and the bucket limits.
+    table("ai_calls", "keys_corrected"),
   ]);
 
   // Listing an absent bucket errors; listing an empty one returns [].
   let bucket: CheckStatus = "unknown";
   let bucketDetail = "";
-  const { error: bucketErr } = await supabase.storage.from(BUCKET).list("", { limit: 1 });
+  const { error: bucketErr } = await supabase.storage.from(UPLOADS_BUCKET).list("", { limit: 1 });
   if (!bucketErr) {
     bucket = "ok";
   } else if (/not found|does not exist|bucket/i.test(bucketErr.message)) {
@@ -113,13 +117,23 @@ export async function runSetupChecks(): Promise<SetupCheck[]> {
       blocks: "Plain-English explanations on /curriculum",
     },
     {
+      id: "hardening",
+      label: "December 2026 update (0012)",
+      status: hardening,
+      detail:
+        hardening === "ok"
+          ? ""
+          : `Not applied yet. Run ${HARDENING} — it adds nothing destructive and is safe to run twice.`,
+      blocks: "Deleting an account, and the quality counts below",
+    },
+    {
       id: "bucket",
       label: "Private uploads bucket",
       status: bucket,
       detail:
         bucket === "ok"
           ? ""
-          : `No bucket named "${BUCKET}". Run ${STORAGE} — it creates it private, ` +
+          : `No bucket named "${UPLOADS_BUCKET}". Run ${STORAGE} — it creates it private, ` +
             `which is the non-negotiable bit, and adds the owner-scoped object policy.${
               bucketDetail ? ` (${bucketDetail})` : ""
             }`,

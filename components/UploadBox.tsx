@@ -4,8 +4,8 @@ import { useState } from "react";
 import PrivacyWarning from "./PrivacyWarning";
 
 /**
- * Minimal upload UI. Real wiring (signed URL → PUT → record row) happens in a
- * server action; this component just collects the file and surfaces state.
+ * Collects the file and the privacy confirmation. The sending is done by the
+ * page that uses it (app/upload/UploadClient.tsx).
  */
 export default function UploadBox({
   onFileReady,
@@ -55,8 +55,8 @@ export default function UploadBox({
       </div>
 
       <p className="text-xs text-pop-night/60">
-        Your file goes to a private storage bucket. We delete it after analysis
-        unless you ask us to keep it. See our <a className="underline" href="/privacy">privacy promise</a>.
+        Your file goes straight to private storage and is deleted as soon as
+        the plan is written. See our <a className="underline" href="/privacy">privacy promise</a>.
       </p>
     </div>
   );

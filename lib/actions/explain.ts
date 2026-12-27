@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { generate, currentModel } from "@/lib/aiService";
-import { classifyError, logAICall } from "@/lib/observability";
+import { UserFacingError, asResult } from "@/lib/actionErrors";
+import type { ActionResult } from "@/lib/actionResult";
+import { generateForUser } from "@/lib/generation";
+import { parseExplanation } from "@/lib/planSchema";
 import { buildExplainPrompt } from "@/lib/prompts";
-import { QuotaExceededError, consumeAIQuota } from "@/lib/quota";
 import { findExpectation } from "@/lib/curriculum";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import type { GradeId, Program, SubjectId } from "@/types/curriculum";
@@ -45,7 +46,7 @@ export async function explainExpectation(input: {
     (parsed.program ?? undefined) as Program["id"] | undefined
   );
   if (!expectation) {
-    throw new Error(
+    throw new UserFacingError(
       `${parsed.code} is not an expectation at that grade, so there is nothing to explain.`
     );
   }
@@ -54,27 +55,36 @@ export async function explainExpectation(input: {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error("Sign in to add an explanation.");
+  if (!user) throw new UserFacingError("Sign in to add an explanation.");
+
+  // The note for this exact expectation, if one exists. A program of null is
+  // asked for with IS NULL: `.match({ program: null })` sends `program=eq.null`,
+  // which compares with the text "null" and finds nothing — so for every
+  // subject without a program (Language, Mathematics) a saved note was never
+  // found here, and a second request paid for a second generation.
+  const saved = async (): Promise<Explanation | null> => {
+    const base = supabase
+      .from("expectation_notes")
+      .select("plain, example, try_at_home")
+      .eq("subject", parsed.subject)
+      .eq("grade", parsed.grade)
+      .eq("code", parsed.code);
+    const { data } = await (parsed.program
+      ? base.eq("program", parsed.program)
+      : base.is("program", null)
+    ).maybeSingle();
+    return data
+      ? {
+          plain: data.plain as string,
+          example: data.example as string,
+          tryAtHome: data.try_at_home as string,
+        }
+      : null;
+  };
 
   // Someone may have asked while this one was being written.
-  const { data: existing } = await supabase
-    .from("expectation_notes")
-    .select("plain, example, try_at_home")
-    .match({
-      subject: parsed.subject,
-      grade: parsed.grade,
-      program: parsed.program ?? null,
-      code: parsed.code,
-    })
-    .maybeSingle();
-
-  if (existing) {
-    return {
-      plain: existing.plain as string,
-      example: existing.example as string,
-      tryAtHome: existing.try_at_home as string,
-    };
-  }
+  const existing = await saved();
+  if (existing) return existing;
 
   const prompt = buildExplainPrompt({
     code: expectation.code,
@@ -84,55 +94,19 @@ export async function explainExpectation(input: {
     strandName: expectation.strandName,
   });
 
-  try {
-    await consumeAIQuota();
-  } catch (err) {
-    if (err instanceof QuotaExceededError) {
-      await logAICall({
-        promptVersion: prompt.version,
-        model: currentModel(),
-        status: "quota_exceeded",
-        errorClass: "QuotaExceededError",
-        latencyMs: 0,
-      });
-    }
-    throw err;
-  }
-
-  const startedAt = Date.now();
-  let aiResponse;
-  try {
-    // Short output, so a much smaller cap than a full plan needs.
-    aiResponse = await generate<Explanation>({
-      system: prompt.system,
-      user: prompt.user,
-      promptVersion: prompt.version,
-      maxTokens: 1_000,
-    });
-  } catch (err) {
-    await logAICall({
-      promptVersion: prompt.version,
-      model: currentModel(),
-      status: "error",
-      errorClass: classifyError(err),
-      latencyMs: Date.now() - startedAt,
-    });
-    throw err;
-  }
-
-  await logAICall({
-    promptVersion: prompt.version,
-    model: aiResponse.model,
-    status: "ok",
-    latencyMs: Date.now() - startedAt,
-    usage: aiResponse.usage,
+  // Short output, so a much smaller cap than a full plan needs. The note is
+  // shown to every visitor of a public page, so it is stored only once all
+  // three parts are really there.
+  const { result: note } = await generateForUser<Explanation>({
+    prompt,
+    parse: parseExplanation,
+    maxTokens: 1_000,
   });
 
-  const note = aiResponse.result;
-
-  // Two people asking at once is a race the unique index settles; ignoring
-  // the conflict is correct, because either answer is a valid explanation.
-  await supabase.from("expectation_notes").insert({
+  // Two people asking at once is a race the unique index settles. Whoever
+  // loses it is shown the note that was kept, so the page and the person
+  // who just asked never disagree about what the explanation says.
+  const { error: insertErr } = await supabase.from("expectation_notes").insert({
     subject: parsed.subject,
     grade: parsed.grade,
     program: parsed.program ?? null,
@@ -142,7 +116,20 @@ export async function explainExpectation(input: {
     try_at_home: note.tryAtHome,
     created_by: user.id,
   });
+  if (insertErr) {
+    const kept = await saved();
+    if (kept) return kept;
+    console.error(`[explain] note insert failed: ${insertErr.code}`);
+  }
 
   revalidatePath("/curriculum");
   return note;
+}
+
+export async function explainExpectationAction(
+  input: Parameters<typeof explainExpectation>[0],
+): Promise<ActionResult<Explanation>> {
+  return asResult("explainExpectation", "We couldn't write that explanation. Please try again.", () =>
+    explainExpectation(input),
+  );
 }

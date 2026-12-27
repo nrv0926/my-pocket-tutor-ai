@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/uploadRules";
 
 /**
  * A fresh Supabase project is built from the three SQL files, not from the
@@ -81,18 +82,53 @@ describe("a fresh project gets everything the code needs", () => {
     ).toEqual([]);
   });
 
-  it("the setup check looks for the bucket the app actually writes to", () => {
-    // These disagreed: the probe hardcoded "uploads" while everything else
-    // used child-uploads, so a correct install was told it was broken.
-    const check = readFileSync("lib/setupCheck.ts", "utf8");
-    const service = readFileSync("lib/uploadService.ts", "utf8");
-    const nameOf = (s: string) =>
-      s.match(/SUPABASE_UPLOADS_BUCKET\s*\|\|\s*["']([a-z-]+)["']/)?.[1];
+  it("there is one bucket name, and everything that touches storage uses it", () => {
+    // These disagreed twice. First the setup check hardcoded "uploads" while
+    // everything else used child-uploads, so a correct install was told it
+    // was broken. Then the upload action itself wrote to "uploads", a bucket
+    // the documented setup never creates, so a correct install could not
+    // upload at all. The name now lives in one module.
+    const bucket = readFileSync("lib/uploadBucket.ts", "utf8").match(
+      /export const UPLOADS_BUCKET = "([a-z-]+)";/,
+    )?.[1];
+    expect(bucket, "lib/uploadBucket.ts does not export UPLOADS_BUCKET").toBeTruthy();
 
-    expect(nameOf(check), "setupCheck.ts does not read the bucket from the env var").toBeTruthy();
-    expect(nameOf(check)).toBe(nameOf(service));
-    // And that default is the bucket storage.sql creates.
-    expect(storage).toContain(`'${nameOf(service)}'`);
+    // And it is the bucket storage.sql creates and the policy is scoped to.
+    expect(storage).toContain(`values ('${bucket}', '${bucket}', false)`);
+    expect(storage).toContain(`bucket_id = '${bucket}'`);
+
+    const strays: string[] = [];
+    let calls = 0;
+    for (const file of [...appFiles, ...sources("components")]) {
+      const src = readFileSync(file, "utf8");
+      for (const m of src.matchAll(/storage\s*\.from\(\s*([^)]*?)\s*\)/g)) {
+        calls += 1;
+        if (m[1] !== "UPLOADS_BUCKET") strays.push(`${file}: storage.from(${m[1]})`);
+      }
+    }
+    expect(calls, "found no storage calls to check").toBeGreaterThan(3);
+    expect(strays, "name the bucket through UPLOADS_BUCKET").toEqual([]);
+  });
+
+  it("the bucket holds the same limits the app enforces", () => {
+    // The browser uploads straight to storage, so the bucket is what stops
+    // a signed-in person's token being used to store something enormous.
+    expect(storage).toContain(String(MAX_UPLOAD_BYTES));
+    const types = (storage.match(/allowed_mime_types\s*=\s*array\[([^\]]+)\]/)?.[1] ?? "")
+      .split(",")
+      .map((t) => t.trim().replace(/'/g, ""))
+      .filter(Boolean);
+    expect(types.sort()).toEqual(Object.keys(ACCEPTED).sort());
+  });
+
+  it("nothing in the app reaches for the service-role key", () => {
+    // DEPLOY.md keeps it unset, and CLAUDE.md §3 keeps it out of anything
+    // that runs for a signed-in user. The surest way to honour both is for
+    // no code to read it at all.
+    const readers = [...appFiles, ...sources("components"), "middleware.ts"].filter((file) =>
+      /SERVICE_ROLE/.test(readFileSync(file, "utf8")),
+    );
+    expect(readers).toEqual([]);
   });
 
   it("the bucket is created private", () => {

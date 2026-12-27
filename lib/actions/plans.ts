@@ -3,13 +3,14 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { generate, currentModel } from "@/lib/aiService";
-import { classifyError, logAICall } from "@/lib/observability";
+import { NOT_YOURS, SIGNED_OUT, UserFacingError, asResult } from "@/lib/actionErrors";
+import type { ActionResult } from "@/lib/actionResult";
+import { generateForUser } from "@/lib/generation";
 import { buildWeeklyPlanPrompt } from "@/lib/prompts";
-import { QuotaExceededError, consumeAIQuota } from "@/lib/quota";
 import { NoGapsError } from "@/lib/planErrors";
+import { parseWeeklyPlan } from "@/lib/planSchema";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import type { Grade, LearningNeed } from "@/types/child";
+import type { Accommodation, Grade, LearningNeed } from "@/types/child";
 import type { WeeklyPlan } from "@/types/plan";
 
 /**
@@ -33,16 +34,16 @@ export async function createWeeklyPlan(input: { childId: string }) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not signed in.");
+  if (!user) throw new UserFacingError(SIGNED_OUT);
 
   // RLS returns no row unless this child belongs to the signed-in user, so
   // the select is the ownership check.
   const { data: child, error: childErr } = await supabase
     .from("children")
-    .select("grade, age, curriculum, learning_needs, strengths, weaknesses, parent_goal")
+    .select("grade, age, curriculum, learning_needs, accommodations, strengths, weaknesses, parent_goal")
     .eq("id", childId)
     .single();
-  if (childErr || !child) throw new Error("Child not found.");
+  if (childErr || !child) throw new UserFacingError(NOT_YOURS);
 
   // The gaps come from the most recent session that actually found some.
   const { data: rows } = await supabase
@@ -64,6 +65,7 @@ export async function createWeeklyPlan(input: { childId: string }) {
       age: child.age ?? null,
       curriculum: child.curriculum as "ontario" | "common-core" | "other",
       learningNeeds: (child.learning_needs ?? []) as LearningNeed[],
+      accommodations: (child.accommodations ?? []) as Accommodation[],
       strengths: child.strengths ?? null,
       weaknesses: child.weaknesses ?? null,
       parentGoal: child.parent_goal ?? null,
@@ -71,58 +73,26 @@ export async function createWeeklyPlan(input: { childId: string }) {
     topSkillGaps: gaps,
   });
 
-  try {
-    await consumeAIQuota();
-  } catch (err) {
-    if (err instanceof QuotaExceededError) {
-      await logAICall({
-        childId,
-        promptVersion: prompt.version,
-        model: currentModel(),
-        status: "quota_exceeded",
-        errorClass: "QuotaExceededError",
-        latencyMs: 0,
-      });
-    }
-    throw err;
-  }
-
-  const startedAt = Date.now();
-  let aiResponse;
-  try {
-    aiResponse = await generate<WeeklyPlan>({
-      system: prompt.system,
-      user: prompt.user,
-      promptVersion: prompt.version,
-    });
-  } catch (err) {
-    await logAICall({
-      childId,
-      promptVersion: prompt.version,
-      model: currentModel(),
-      status: "error",
-      errorClass: classifyError(err),
-      latencyMs: Date.now() - startedAt,
-    });
-    throw err;
-  }
-
-  await logAICall({
+  // A plan is twenty sessions the page indexes by week and day, so a reply
+  // that is not exactly that is repaired or refused before it is stored.
+  const { result: plan } = await generateForUser<WeeklyPlan>({
     childId,
-    promptVersion: prompt.version,
-    model: aiResponse.model,
-    status: "ok",
-    latencyMs: Date.now() - startedAt,
-    usage: aiResponse.usage,
+    prompt,
+    parse: parseWeeklyPlan,
   });
 
   const { error: insertErr } = await supabase.from("learning_plans").insert({
     child_id: childId,
     source_gaps: gaps,
-    plan: aiResponse.result,
+    plan,
   });
 
-  if (insertErr) throw new Error(`Could not save plan: ${insertErr.message}`);
+  if (insertErr) {
+    console.error(`[plans] insert failed: ${insertErr.code}`);
+    throw new UserFacingError(
+      "The plan was written, but we couldn't save it. Please try again — if it keeps happening, let us know.",
+    );
+  }
 
   revalidatePath(`/plan/${childId}`);
   revalidatePath("/dashboard");
@@ -163,7 +133,7 @@ export async function togglePlanSession(input: {
     .limit(1)
     .maybeSingle();
 
-  if (error || !row) throw new Error("No plan to update.");
+  if (error || !row) throw new UserFacingError("There's no plan here to update. It may have been deleted.");
 
   const done = new Set((row.completed ?? []) as string[]);
   if (done.has(key)) done.delete(key);
@@ -175,8 +145,62 @@ export async function togglePlanSession(input: {
     .update({ completed: next })
     .eq("id", row.id);
 
-  if (updateErr) throw new Error(`Could not save that: ${updateErr.message}`);
+  if (updateErr) {
+    console.error(`[plans] update failed: ${updateErr.code}`);
+    throw new UserFacingError("We couldn't save that tick. Please try again.");
+  }
 
   revalidatePath(`/plan/${childId}`);
   return next;
+}
+
+/** Delete a four-week plan. The sessions it was built from are untouched. */
+export async function deleteWeeklyPlan(input: { planId: string }): Promise<void> {
+  const planId = z.string().uuid().parse(input.planId);
+
+  const supabase = getServerSupabase();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new UserFacingError(SIGNED_OUT);
+
+  // RLS scopes the delete to the owner; "no row came back" is the check.
+  const { data, error } = await supabase
+    .from("learning_plans")
+    .delete()
+    .eq("id", planId)
+    .select("child_id");
+  if (error) {
+    console.error(`[plans] delete failed: ${error.code}`);
+    throw new UserFacingError("We couldn't delete that plan. Please try again.");
+  }
+  if (!data || data.length === 0) throw new UserFacingError(NOT_YOURS);
+
+  const childId = String(data[0].child_id);
+  revalidatePath(`/plan/${childId}`);
+  revalidatePath("/dashboard");
+  redirect(`/plan/${childId}`);
+}
+
+export async function deleteWeeklyPlanAction(input: { planId: string }): Promise<ActionResult> {
+  return asResult("deleteWeeklyPlan", "We couldn't delete that plan. Please try again.", async () => {
+    await deleteWeeklyPlan(input);
+    return undefined;
+  });
+}
+
+export async function createWeeklyPlanAction(input: { childId: string }): Promise<ActionResult> {
+  return asResult("createWeeklyPlan", "We couldn't build that plan. Please try again.", async () => {
+    await createWeeklyPlan(input);
+    return undefined;
+  });
+}
+
+export async function togglePlanSessionAction(input: {
+  childId: string;
+  key: string;
+}): Promise<ActionResult<string[]>> {
+  return asResult("togglePlanSession", "We couldn't save that tick. Please try again.", () =>
+    togglePlanSession(input),
+  );
 }

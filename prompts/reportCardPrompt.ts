@@ -4,28 +4,20 @@ import {
   childContext,
   recentFeedbackContext,
   type ItemEvidenceRow,
+  type PromptChild,
   roleContext,
   type RecentFeedbackEntry,
 } from "@/lib/prompts";
-import type { Child, Role } from "@/types/child";
+import type { Role } from "@/types/child";
 
-export const REPORT_CARD_PROMPT_VERSION = "report-card@2026-11-26.4";
+export const REPORT_CARD_PROMPT_VERSION = "report-card@2026-12-27.1";
 
 /**
  * Specialised analysis for a school report card comment / teacher note.
  * Returns the same nine-section structure as the main analysis prompt.
  */
 export function buildReportCardPrompt(args: {
-  child: Pick<
-    Child,
-    | "grade"
-    | "age"
-    | "curriculum"
-    | "learningNeeds"
-    | "strengths"
-    | "weaknesses"
-    | "parentGoal"
-  >;
+  child: PromptChild;
   /** The pasted comment. Empty when the card is attached instead. */
   reportText: string;
   /**

@@ -1,23 +1,13 @@
-import { SYSTEM_PROMPT, childContext } from "@/lib/prompts";
-import type { Child } from "@/types/child";
+import { SYSTEM_PROMPT, childContext, type PromptChild } from "@/lib/prompts";
 
-export const WEEKLY_PLAN_PROMPT_VERSION = "weekly-plan@2026-04-27.2";
+export const WEEKLY_PLAN_PROMPT_VERSION = "weekly-plan@2026-12-27.1";
 
 /**
  * Builds a 4-week learning plan from the child profile + their most recent
  * skill gaps. Each week has 5 short sessions of 10–15 minutes.
  */
 export function buildWeeklyPlanPrompt(args: {
-  child: Pick<
-    Child,
-    | "grade"
-    | "age"
-    | "curriculum"
-    | "learningNeeds"
-    | "strengths"
-    | "weaknesses"
-    | "parentGoal"
-  >;
+  child: PromptChild;
   topSkillGaps: string[];
 }): { system: string; user: string; version: string } {
   const { child, topSkillGaps } = args;

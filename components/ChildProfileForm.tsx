@@ -15,21 +15,33 @@ const NEEDS: { id: LearningNeed; label: string }[] = [
   { id: "other", label: "Other" },
 ];
 
+/** Matches the server's limit in lib/actions/children.ts. */
+const NOTE_LIMIT = 1000;
+
 export default function ChildProfileForm({
   onSubmit,
   role = null,
   allowClass = false,
+  initial,
 }: {
   onSubmit?: (data: ChildInput) => Promise<void> | void;
   role?: Role | null;
   /** Teachers can plan for a class; everyone else profiles one learner. */
   allowClass?: boolean;
+  /**
+   * Editing an existing profile. One learner or a class is fixed once the
+   * profile exists, so the choice is not offered again.
+   */
+  initial?: ChildInput;
 }) {
-  const [needs, setNeeds] = useState<LearningNeed[]>([]);
-  const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
+  const [needs, setNeeds] = useState<LearningNeed[]>(initial?.learningNeeds ?? []);
+  const [accommodations, setAccommodations] = useState<Accommodation[]>(
+    initial?.accommodations ?? [],
+  );
   const [submitting, setSubmitting] = useState(false);
-  const [kind, setKind] = useState<LearnerKind>("student");
+  const [kind, setKind] = useState<LearnerKind>(initial?.kind ?? "student");
   const copy = learnerCopy(role, kind);
+  const editing = initial !== undefined;
 
   return (
     <form
@@ -59,7 +71,7 @@ export default function ChildProfileForm({
         }
       }}
     >
-      {allowClass && (
+      {allowClass && !editing && (
         <div className="flex gap-2 rounded-xl border-[3px] border-pop-night bg-pop-cream p-2">
           {(["student", "class"] as LearnerKind[]).map((k) => (
             <button
@@ -82,6 +94,7 @@ export default function ChildProfileForm({
           name="nickname"
           required
           maxLength={40}
+          defaultValue={initial?.nickname ?? ""}
           placeholder={copy.nicknamePlaceholder}
           className={inputCls}
         />
@@ -95,13 +108,14 @@ export default function ChildProfileForm({
               type="number"
               min={4}
               max={14}
+              defaultValue={initial?.age ?? ""}
               placeholder="7"
               className={inputCls}
             />
           </Field>
         )}
         <Field label="Grade">
-          <select name="grade" required defaultValue="" className={inputCls}>
+          <select name="grade" required defaultValue={initial?.grade ?? ""} className={inputCls}>
             <option value="" disabled>
               Choose
             </option>
@@ -113,7 +127,7 @@ export default function ChildProfileForm({
           </select>
         </Field>
         <Field label="Location">
-          <select name="location" defaultValue="ON-CA" className={inputCls}>
+          <select name="location" defaultValue={initial?.location ?? "ON-CA"} className={inputCls}>
             <option value="ON-CA">Ontario, Canada</option>
             <option value="other">Other (we&apos;ll default to Ontario)</option>
           </select>
@@ -123,6 +137,8 @@ export default function ChildProfileForm({
       <Field label={copy.concernLabel}>
         <textarea
           name="mainConcern"
+          maxLength={NOTE_LIMIT}
+          defaultValue={initial?.mainConcern ?? ""}
           rows={2}
           placeholder={copy.concernPlaceholder}
           className={inputCls}
@@ -132,6 +148,8 @@ export default function ChildProfileForm({
         <Field label={copy.strengthsLabel}>
           <textarea
             name="strengths"
+            maxLength={NOTE_LIMIT}
+            defaultValue={initial?.strengths ?? ""}
             rows={3}
             placeholder={copy.strengthsPlaceholder}
             className={inputCls}
@@ -140,6 +158,8 @@ export default function ChildProfileForm({
         <Field label={copy.weaknessesLabel}>
           <textarea
             name="weaknesses"
+            maxLength={NOTE_LIMIT}
+            defaultValue={initial?.weaknesses ?? ""}
             rows={3}
             placeholder={copy.weaknessesPlaceholder}
             className={inputCls}
@@ -218,6 +238,8 @@ export default function ChildProfileForm({
       <Field label={copy.goalLabel}>
         <textarea
           name="parentGoal"
+          maxLength={NOTE_LIMIT}
+          defaultValue={initial?.parentGoal ?? ""}
           rows={2}
           placeholder={copy.goalPlaceholder}
           className={inputCls}
@@ -229,7 +251,13 @@ export default function ChildProfileForm({
         disabled={submitting}
         className="w-full rounded-full bg-pop-pink px-6 py-3 font-semibold text-pop-night shadow hover:bg-pop-yellow disabled:opacity-60"
       >
-        {submitting ? copy.submittingLabel : copy.submitLabel}
+        {editing
+          ? submitting
+            ? "Saving…"
+            : "Save changes"
+          : submitting
+            ? copy.submittingLabel
+            : copy.submitLabel}
       </button>
     </form>
   );

@@ -160,7 +160,7 @@ describe("nine-section AnalysisResult shape", () => {
   });
 });
 
-function formatErrors(parsed: z.SafeParseReturnType<unknown, unknown>): string {
+function formatErrors(parsed: z.ZodSafeParseResult<unknown>): string {
   if (parsed.success) return "";
   return parsed.error.issues
     .map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`)

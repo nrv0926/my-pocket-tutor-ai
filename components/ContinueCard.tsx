@@ -34,6 +34,13 @@ export default function ContinueCard({
         <p className="font-display text-[11px] uppercase tracking-widest text-pop-night/50">
           {gradeName}
           {kind === "class" ? " · Class" : ""}
+          {" · "}
+          <Link
+            href={`/children/${continuity.childId}/edit`}
+            className="text-pop-magenta underline underline-offset-2"
+          >
+            Edit
+          </Link>
         </p>
       </header>
 

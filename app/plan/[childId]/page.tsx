@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ConfirmDelete from "@/components/ConfirmDelete";
 import LocalTime from "@/components/LocalTime";
 import WeeklyPlanCard from "@/components/WeeklyPlanCard";
 import ThisWeek from "./ThisWeek";
@@ -9,6 +10,9 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import type { WeeklyPlan } from "@/types/plan";
 
 export const dynamic = "force-dynamic";
+// Writing four weeks takes a minute or two; the action this page calls
+// inherits the limit set here.
+export const maxDuration = 300;
 
 /**
  * One child's four-week plan — the month, rather than the sitting.
@@ -127,6 +131,14 @@ export default async function PlanPage({ params }: { params: { childId: string }
               New session
             </Link>
           </p>
+
+          <div className="mt-8 print:hidden">
+            <ConfirmDelete
+              target={{ kind: "plan", planId: row!.id as string }}
+              label="Delete this four-week plan"
+              consequence="This deletes the four-week plan and the sessions you ticked off on it. The plans and worksheets it was built from stay."
+            />
+          </div>
         </>
       )}
     </div>

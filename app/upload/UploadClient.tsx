@@ -3,19 +3,20 @@
 import { useState } from "react";
 import LoadingState from "@/components/LoadingState";
 import UploadBox from "@/components/UploadBox";
-import { analyzeUpload } from "@/lib/actions/uploads";
-import { rejectReason } from "@/lib/uploadRules";
+import { analyzeUploadAction, beginUploadAction } from "@/lib/actions/uploads";
+import { COULD_NOT_REACH, failureOf, isRedirectSignal } from "@/lib/actionResult";
+import { shrinkImage } from "@/lib/imageShrink";
+import { getBrowserSupabase } from "@/lib/supabaseBrowser";
+import { UPLOADS_BUCKET } from "@/lib/uploadBucket";
+import { imageSizeReason, kindOf, rejectReason } from "@/lib/uploadRules";
 
-/** Server actions throw this internal signal when they call redirect(). */
-function isRedirectSignal(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err &&
-    typeof (err as { digest: unknown }).digest === "string" &&
-    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
-}
+type Stage = "preparing" | "uploading" | "reading";
+
+const STAGE_LABEL: Record<Stage, string> = {
+  preparing: "Getting the file ready…",
+  uploading: "Uploading…",
+  reading: "Reading the document… this can take a minute or two.",
+};
 
 export default function UploadClient({
   learners,
@@ -24,14 +25,42 @@ export default function UploadClient({
 }) {
   const [childId, setChildId] = useState(learners[0]?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const busy = stage !== null;
 
   // Same rules the server applies, checked here so the person hears about a
   // 40 MB file before waiting for it to travel.
   const localReason = file
     ? rejectReason({ type: file.type, size: file.size, name: file.name })
     : null;
+
+  /**
+   * Three steps, and the file takes the middle one alone: it goes from this
+   * device straight to private storage, on a one-time permission the server
+   * issued for one path. Returns the sentence to show if a step fails.
+   */
+  async function send(chosen: File): Promise<string | null> {
+    setStage("preparing");
+    const ready = await shrinkImage(chosen);
+    if (kindOf(ready.type) === "image") {
+      const tooBig = imageSizeReason(ready.size);
+      if (tooBig) return tooBig;
+    }
+
+    const begun = await beginUploadAction({ childId, type: ready.type, size: ready.size });
+    if (!begun.ok) return begun.error;
+
+    setStage("uploading");
+    const { error: putError } = await getBrowserSupabase()
+      .storage.from(UPLOADS_BUCKET)
+      .uploadToSignedUrl(begun.data.path, begun.data.token, ready, { contentType: ready.type });
+    if (putError) return "The file didn't upload. Check your connection and try again.";
+
+    setStage("reading");
+    // Redirects to the plan when it works; only a failure comes back.
+    return failureOf(await analyzeUploadAction({ uploadId: begun.data.uploadId }));
+  }
 
   return (
     <div className="space-y-5">
@@ -64,25 +93,22 @@ export default function UploadClient({
           disabled={!file || !childId || busy || Boolean(localReason)}
           onClick={async () => {
             if (!file) return;
-            setBusy(true);
             setError(null);
             try {
-              const fd = new FormData();
-              fd.set("childId", childId);
-              fd.set("file", file);
-              await analyzeUpload(fd);
+              const failure = await send(file);
+              if (failure) setError(failure);
             } catch (err) {
               if (isRedirectSignal(err)) throw err;
-              setError(err instanceof Error ? err.message : "Could not analyze that file.");
+              setError(COULD_NOT_REACH);
             } finally {
-              setBusy(false);
+              setStage(null);
             }
           }}
           className="rounded-full border-[3px] border-pop-night bg-pop-pink px-5 py-3 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm transition-all hover:bg-pop-yellow disabled:opacity-50"
         >
-          {busy ? "Reading it…" : "Analyze this"}
+          {busy ? "Working on it…" : "Analyze this"}
         </button>
-        {busy && <LoadingState label="Reading the document…" />}
+        {stage && <LoadingState label={STAGE_LABEL[stage]} />}
       </div>
 
       {error && (

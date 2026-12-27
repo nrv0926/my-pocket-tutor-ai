@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import WorksheetCard from "@/components/WorksheetCard";
-import { saveParentFeedback } from "@/lib/actions/progress";
+import { saveParentFeedbackAction } from "@/lib/actions/progress";
+import { COULD_NOT_REACH, failureOf } from "@/lib/actionResult";
 import type { Worksheet } from "@/types/session";
 
 export default function WorksheetClient({
@@ -29,15 +30,14 @@ export default function WorksheetClient({
         onFeedback={async ({ feedback, completedIndependently }) => {
           setError(null);
           try {
-            await saveParentFeedback({
-              sessionId,
-              feedback,
-              completedIndependently,
-            });
+            const failure = failureOf(
+              await saveParentFeedbackAction({ sessionId, feedback, completedIndependently }),
+            );
+            if (failure) return setError(failure);
             setDone(true);
             router.refresh();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not save feedback.");
+          } catch {
+            setError(COULD_NOT_REACH);
           }
         }}
       />

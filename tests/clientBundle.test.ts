@@ -11,7 +11,18 @@ import { join } from "node:path";
  * three-line helper. Server actions are the supported route in, and the type
  * imports are erased, so neither costs anything.
  */
-const DATA_HEAVY = ["@/lib/curriculum", "@/lib/foundationsContinuum", "@/data/"];
+const DATA_HEAVY = [
+  "@/lib/curriculum",
+  "@/lib/foundationsContinuum",
+  "@/data/",
+  // These import transcribed data at module scope — the grade's number
+  // range is read out of Mathematics B1.1, the phonics stages out of the
+  // literacy progression — or import a module that does.
+  "@/lib/gradeScope",
+  "@/lib/decodableCheck",
+  "@/lib/worksheetQuality",
+  "@/lib/planChecks",
+];
 
 function sources(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { togglePlanSession } from "@/lib/actions/plans";
+import { togglePlanSessionAction } from "@/lib/actions/plans";
+import { COULD_NOT_REACH } from "@/lib/actionResult";
 import { isDone, planProgress, sessionKey, weekProgress } from "@/lib/planWeek";
 import type { PlanWeek, WeeklyPlan } from "@/types/plan";
 
@@ -66,10 +67,16 @@ export default function ThisWeek({
                       : [...completed, key];
                     setCompleted(optimistic);
                     try {
-                      setCompleted(await togglePlanSession({ childId, key }));
-                    } catch (err) {
+                      const res = await togglePlanSessionAction({ childId, key });
+                      if (res.ok) {
+                        setCompleted(res.data);
+                      } else {
+                        setCompleted(completed);
+                        setError(res.error);
+                      }
+                    } catch {
                       setCompleted(completed);
-                      setError(err instanceof Error ? err.message : "Could not save that.");
+                      setError(COULD_NOT_REACH);
                     } finally {
                       setBusy(null);
                     }

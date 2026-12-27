@@ -8,8 +8,8 @@
  *     are the same number; "1,2" is not a number at all; an empty box is a
  *     question nobody answered, which is different evidence from a wrong
  *     answer (see item_observations.status).
- *   · checkArithmeticKey() and validateChoices() refuse an item rather than
- *     print it. A worksheet whose key says 20 x 4 = 4000 teaches a child
+ *   · checkArithmeticKey() (lib/keyCheck.ts) and validateChoices() refuse an
+ *     item rather than print it. A worksheet whose key says 20 x 4 = 4000 teaches a child
  *     that they were wrong when they were right, and an adult who spots it
  *     stops trusting the whole plan.
  *
@@ -129,64 +129,9 @@ export function scoreNumber(
 
 // --------------------------------------------------------------- item keys
 
-export interface KeyCheck {
-  verdict: "ok" | "wrong" | "unparsed";
-  computed: number | null;
-  why?: string;
-}
-
-const OPS: Record<string, (a: number, b: number) => number> = {
-  "+": (a, b) => a + b,
-  "-": (a, b) => a - b,
-  "*": (a, b) => a * b,
-  "/": (a, b) => a / b,
-};
-
-const NORMALISE: Record<string, string> = {
-  "×": "*", "x": "*", "X": "*", "·": "*",
-  "÷": "/", "/": "/",
-  "−": "-", "–": "-", "-": "-",
-  "+": "+",
-};
-
-/**
- * Recompute a simple two-number question and compare it with its key.
- *
- * Handles the shape the generator actually produces — "26 × 5 = ?",
- * "93 - 48", "200 ÷ 5" — and nothing more. Anything else is "unparsed",
- * which is not a failure: it means this check has no opinion and the item
- * needs a human or a rubric. Guessing would be worse than abstaining.
- */
-export function checkArithmeticKey(prompt: string, answer: string | number): KeyCheck {
-  const cleaned = prompt
-    .replace(/\?|=\s*$/g, " ")
-    .replace(/[^\d.,+\-*/×÷x·−–\s]/g, " ")
-    .trim();
-
-  const m = cleaned.match(
-    /^([\d.,]+)\s*([+\-*/×÷x·−–])\s*([\d.,]+)\s*$/,
-  );
-  if (!m) return { verdict: "unparsed", computed: null, why: "not a simple two-number question" };
-
-  const a = parseNumber(m[1]);
-  const b = parseNumber(m[3]);
-  const op = OPS[NORMALISE[m[2]] ?? m[2]];
-  if (a === null || b === null || !op) {
-    return { verdict: "unparsed", computed: null, why: "could not read both numbers" };
-  }
-  if (NORMALISE[m[2]] === "/" && b === 0) {
-    return { verdict: "wrong", computed: null, why: "divides by zero" };
-  }
-
-  const computed = op(a, b);
-  const key = typeof answer === "number" ? answer : parseNumber(String(answer).trim());
-  if (key === null) {
-    return { verdict: "wrong", computed, why: "the key is not a number" };
-  }
-  return sameNumber(computed, key)
-    ? { verdict: "ok", computed }
-    : { verdict: "wrong", computed, why: `the key says ${key}, the arithmetic gives ${computed}` };
-}
+// Moved to its own module when it was wired into generation and had to
+// become strict about what it is willing to judge. See lib/keyCheck.ts.
+export { checkArithmeticKey, type KeyCheck } from "@/lib/keyCheck";
 
 // --------------------------------------------------------------- choices
 

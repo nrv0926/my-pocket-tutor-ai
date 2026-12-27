@@ -52,7 +52,8 @@ export default function SecurityPage() {
             "Files upload straight from your browser to storage using a short-lived signed URL, so the bytes never pass through our servers.",
             "Each file's path contains a random ID — paths can't be guessed.",
             "Size and file type are enforced on the server, and filenames are stripped of anything that could escape the folder.",
-            "Files are deleted once the analysis is done, unless you explicitly asked us to keep one.",
+            "Files are deleted once they have been read, whether or not the analysis worked. There is no setting that keeps one.",
+            "A stored file is named for its type, never for what it was called on your device.",
           ]}
         />
       </DocSection>

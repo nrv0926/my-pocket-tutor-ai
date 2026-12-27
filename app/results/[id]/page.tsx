@@ -2,6 +2,7 @@ import LocalTime from "@/components/LocalTime";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AnalysisResultCard from "@/components/AnalysisResultCard";
+import ConfirmDelete from "@/components/ConfirmDelete";
 import PlanBridge from "@/components/PlanBridge";
 import WorksheetClient from "@/app/worksheet/[id]/WorksheetClient";
 import CaptureClient from "./CaptureClient";
@@ -151,6 +152,14 @@ export default async function ResultsPage({ params }: { params: { id: string } }
             View this child&apos;s full progress →
           </Link>
         </p>
+      </section>
+
+      <section className="mt-10 print:hidden">
+        <ConfirmDelete
+          target={{ kind: "session", sessionId: data.id }}
+          label="Delete this plan"
+          consequence="This deletes the plan, its worksheet, and anything you recorded about how it went."
+        />
       </section>
     </div>
   );

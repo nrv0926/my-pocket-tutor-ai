@@ -2,18 +2,8 @@
 
 import { useState } from "react";
 import LoadingState from "@/components/LoadingState";
-import { createWeeklyPlan } from "@/lib/actions/plans";
-
-/** Server actions throw this internal signal when they call redirect(). */
-function isRedirectSignal(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err &&
-    typeof (err as { digest: unknown }).digest === "string" &&
-    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
-}
+import { createWeeklyPlanAction } from "@/lib/actions/plans";
+import { COULD_NOT_REACH, failureOf, isRedirectSignal } from "@/lib/actionResult";
 
 export default function BuildPlanButton({
   childId,
@@ -34,10 +24,12 @@ export default function BuildPlanButton({
           setBusy(true);
           setError(null);
           try {
-            await createWeeklyPlan({ childId });
+            // Redirects to the plan when it works; only a failure comes back.
+            const failure = failureOf(await createWeeklyPlanAction({ childId }));
+            if (failure) setError(failure);
           } catch (err) {
             if (isRedirectSignal(err)) throw err;
-            setError(err instanceof Error ? err.message : "Could not build the plan.");
+            setError(COULD_NOT_REACH);
           } finally {
             setBusy(false);
           }

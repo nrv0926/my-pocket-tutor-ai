@@ -1,32 +1,51 @@
-import Anthropic from "@anthropic-ai/sdk";
-import type { AnalysisResult } from "@/types/session";
+import Anthropic, {
+  APIConnectionError,
+  APIConnectionTimeoutError,
+  APIError,
+  APIUserAbortError,
+  AuthenticationError,
+  BadRequestError,
+  NotFoundError,
+  PermissionDeniedError,
+  RateLimitError,
+  UnprocessableEntityError,
+} from "@anthropic-ai/sdk";
+import { stubResponse } from "@/lib/aiStub";
+import { OutputShapeError } from "@/lib/outputParse";
 
 /**
  * The single Claude entry point for the whole app.
  *
- * - Page code never imports the Anthropic SDK directly. It calls
- *   `generate()` here with a `{ system, user, promptVersion }` already built
- *   by a prompt module from /prompts.
- * - Default model is Claude Opus 4.7 (latest at MVP launch). Override per
- *   environment via ANTHROPIC_MODEL.
- * - The shared SYSTEM_PROMPT (see /lib/prompts.ts) is marked for prompt
- *   caching so repeat calls only re-bill the smaller per-task suffix and
- *   the parent's input.
- * - When ANTHROPIC_API_KEY is unset the function returns a deterministic
- *   stub so the UI keeps working in local dev / Storybook without spending
- *   tokens.
+ * - Page code never imports the Anthropic SDK directly. It calls generate()
+ *   with a `{ system, user, promptVersion }` built by a module in /prompts.
+ * - Every reply is parsed by the caller's `parse`, so what comes back is a
+ *   checked value and not a cast (lib/analysisSchema.ts).
+ * - A reply that cannot be used — not JSON, or the wrong shape — is asked
+ *   for once more, because the adult has already waited for it.
+ * - The whole call, retry included, runs inside one wall-clock budget, so it
+ *   fails with a sentence instead of being cut off by the host.
+ * - When ANTHROPIC_API_KEY is unset it returns a deterministic stub, so the
+ *   app runs end to end in demo mode without spending tokens.
  *
- * Per the Claude API guidance for Opus 4.7:
- * - No `temperature`, `top_p`, `top_k` (the API rejects them).
- * - Extended thinking is OFF by default for low latency on parent-facing
- *   analysis. Route operators can opt in per request with
- *   `enableThinking: true`, which sends `{ type: "enabled", budget_tokens }`
- *   per the installed SDK's ThinkingConfigParam shape.
+ * Streamed rather than awaited in one piece: a class plan with four
+ * worksheets takes a couple of minutes to write, and a connection that sits
+ * silent that long is the one a proxy drops.
+ *
+ * No `temperature`, `top_p` or `top_k`: current models reject them.
  */
 
 const DEFAULT_MODEL = "claude-opus-4-7";
 const DEFAULT_MAX_TOKENS = 16_000;
-const DEFAULT_THINKING_BUDGET_TOKENS = 4_096;
+
+/**
+ * Wall clock for one generate() call. Vercel stops a function at 300 s
+ * (the pages that generate export maxDuration = 300), so this leaves room
+ * to log the failure and answer the person.
+ */
+const DEFAULT_BUDGET_MS = 270_000;
+/** A second attempt needs at least this long to be worth starting. */
+const MIN_RETRY_MS = 90_000;
+const OUTPUT_RETRIES = 1;
 
 let _client: Anthropic | null = null;
 function client(): Anthropic {
@@ -38,15 +57,23 @@ function hasKey(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
-export interface AIRequest {
+function budgetMs(): number {
+  const seconds = Number(process.env.AI_BUDGET_SECONDS);
+  return Number.isFinite(seconds) && seconds >= 30 ? seconds * 1000 : DEFAULT_BUDGET_MS;
+}
+
+export interface AIRequest<T = unknown> {
   /** The full system prompt (SYSTEM_PROMPT + task addendum). */
   system: string;
   /** The per-request user message (child profile + parent input). */
   user: string;
-  /** Versioned ID of the prompt builder. Surfaces in errors + eval logs. */
+  /** Versioned ID of the prompt builder. Surfaces in errors + call logs. */
   promptVersion: string;
-  /** Opt in to adaptive thinking. Off by default for speed. */
-  enableThinking?: boolean;
+  /**
+   * Turns the reply into a checked value, or throws OutputShapeError. Leave
+   * it out only where the raw reply is itself what is being studied.
+   */
+  parse?: (raw: unknown) => T;
   /** Override the default 16k output cap. */
   maxTokens?: number;
   /**
@@ -78,8 +105,43 @@ export interface AIUsage {
 
 export interface AIResponse<T> {
   result: T;
+  /** Summed over every attempt, because every attempt is billed. */
   usage: AIUsage | null;
   model: string;
+  /** How many times the model was asked. 0 for a stub. */
+  attempts: number;
+}
+
+export type OutputFailure = "empty" | "truncated" | "refused" | "not_json" | "wrong_shape";
+
+/**
+ * The model answered, and the answer cannot be used.
+ *
+ * The message never carries the reply itself. It used to quote the first
+ * 200 characters, which is how a child's details end up in a log.
+ */
+export class AIOutputError extends Error {
+  readonly reason: OutputFailure;
+  constructor(reason: OutputFailure, promptVersion: string) {
+    super(`The model's reply could not be used (${reason}; prompt: ${promptVersion})`);
+    this.name = "AIOutputError";
+    this.reason = reason;
+  }
+}
+
+export type ServiceFailure = "busy" | "timeout" | "misconfigured" | "rejected" | "unavailable";
+
+/**
+ * The call itself failed. `name` is the SDK's class name, which is what
+ * ai_calls.error_class records; `kind` is what the person is told.
+ */
+export class AIServiceError extends Error {
+  readonly kind: ServiceFailure;
+  constructor(kind: ServiceFailure, sdkName: string, promptVersion: string) {
+    super(`Claude call failed (${sdkName}; prompt: ${promptVersion})`);
+    this.name = sdkName;
+    this.kind = kind;
+  }
 }
 
 /** Returns the model name a generate() call would currently target. */
@@ -87,10 +149,76 @@ export function currentModel(): string {
   return process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
 }
 
-export async function generate<T>(req: AIRequest): Promise<AIResponse<T>> {
+export async function generate<T = unknown>(req: AIRequest<T>): Promise<AIResponse<T>> {
   const model = currentModel();
-  if (!hasKey()) return { result: stubResponse<T>(req), usage: null, model };
-  return callClaude<T>(req, model);
+  const parse = req.parse ?? ((raw: unknown) => raw as T);
+
+  if (!hasKey()) {
+    return { result: parse(stubResponse(req.promptVersion)), usage: null, model, attempts: 0 };
+  }
+
+  const deadline = Date.now() + budgetMs();
+  const usage: AIUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
+
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const reply = await callClaude(req, model, deadline - Date.now());
+      usage.inputTokens += reply.usage.inputTokens;
+      usage.outputTokens += reply.usage.outputTokens;
+      usage.cacheReadTokens += reply.usage.cacheReadTokens;
+      usage.cacheCreationTokens += reply.usage.cacheCreationTokens;
+
+      if (reply.stopReason === "refusal") throw new AIOutputError("refused", req.promptVersion);
+      // Cut off mid-object. Parsing it would fail anyway, less helpfully.
+      if (reply.stopReason === "max_tokens") throw new AIOutputError("truncated", req.promptVersion);
+
+      const result = parse(extractJson(reply.text, req.promptVersion));
+      return { result, usage, model, attempts: attempt };
+    } catch (err) {
+      const failure = asOutputError(err, req.promptVersion);
+      const worthAsking = failure !== null && failure.reason !== "truncated" && failure.reason !== "refused";
+      const canRetry = attempt <= OUTPUT_RETRIES && deadline - Date.now() >= MIN_RETRY_MS;
+      if (worthAsking && canRetry) continue;
+      throw failure ?? err;
+    }
+  }
+}
+
+function asOutputError(err: unknown, promptVersion: string): AIOutputError | null {
+  if (err instanceof AIOutputError) return err;
+  if (err instanceof OutputShapeError) {
+    const wrapped = new AIOutputError("wrong_shape", promptVersion);
+    wrapped.cause = err;
+    return wrapped;
+  }
+  return null;
+}
+
+/**
+ * The JSON object in a reply.
+ *
+ * Asked for bare, and usually sent bare. The two ways it is not: wrapped in
+ * a markdown fence, or introduced with a sentence. Both are recoverable, so
+ * both are recovered before the reply is declared unusable.
+ */
+export function extractJson(text: string, promptVersion: string): unknown {
+  const trimmed = text.trim();
+  if (!trimmed) throw new AIOutputError("empty", promptVersion);
+
+  const unfenced = trimmed.replace(/^```[a-zA-Z]*\s*/, "").replace(/\s*```$/, "").trim();
+  const first = trimmed.indexOf("{");
+  const last = trimmed.lastIndexOf("}");
+  const braced = first !== -1 && last > first ? trimmed.slice(first, last + 1) : "";
+
+  for (const candidate of [trimmed, unfenced, braced]) {
+    if (!candidate) continue;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // try the next reading
+    }
+  }
+  throw new AIOutputError("not_json", promptVersion);
 }
 
 /**
@@ -99,7 +227,7 @@ export async function generate<T>(req: AIRequest): Promise<AIResponse<T>> {
  * Order matters: the API wants a document or image block before the text
  * that refers to it.
  */
-function userContent(req: AIRequest): string | Anthropic.ContentBlockParam[] {
+function userContent(req: AIRequest<unknown>): string | Anthropic.ContentBlockParam[] {
   const a = req.attachment;
   if (!a) return req.user;
 
@@ -118,132 +246,96 @@ function userContent(req: AIRequest): string | Anthropic.ContentBlockParam[] {
   return [file, { type: "text", text: req.user }];
 }
 
-async function callClaude<T>(req: AIRequest, model: string): Promise<AIResponse<T>> {
-  try {
-    const response = await client().messages.create({
-      model,
-      max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-      // Prompt caching: the system block is large + stable across calls, so
-      // we pin a cache breakpoint on it. Cache writes are ~1.25x; subsequent
-      // reads are ~0.1x. Activates above the model's minimum prefix size
-      // (4096 tokens on Opus 4.7) — falls back to no-op below that.
-      system: [
-        {
-          type: "text",
-          text: req.system,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [{ role: "user", content: userContent(req) }],
-      ...(req.enableThinking
-        ? {
-            thinking: {
-              type: "enabled" as const,
-              budget_tokens: DEFAULT_THINKING_BUDGET_TOKENS,
-            },
-          }
-        : {}),
-    });
-
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("");
-
-    const result = safeJsonParse<T>(text, req.promptVersion);
-    const usage: AIUsage = {
-      inputTokens: response.usage.input_tokens,
-      outputTokens: response.usage.output_tokens,
-      cacheReadTokens: response.usage.cache_read_input_tokens ?? 0,
-      cacheCreationTokens: response.usage.cache_creation_input_tokens ?? 0,
-    };
-    return { result, usage, model };
-  } catch (err) {
-    if (err instanceof Anthropic.RateLimitError) {
-      throw new Error(`Claude rate-limited (prompt: ${req.promptVersion})`);
-    }
-    if (err instanceof Anthropic.APIError) {
-      throw new Error(
-        `Claude ${err.status} (prompt: ${req.promptVersion}): ${err.message}`
-      );
-    }
-    throw err;
-  }
+interface Reply {
+  text: string;
+  stopReason: string | null;
+  usage: AIUsage;
 }
 
-function safeJsonParse<T>(text: string, version: string): T {
-  // Some prompts still leak ```json fences despite the instruction; strip.
-  const cleaned = text.replace(/^```(?:json)?|```$/gim, "").trim();
-  try {
-    // TODO (post-MVP): replace this manual parse with Zod schema validation
-    // (or Anthropic's `output_config.format` + `client.messages.parse`) so
-    // the response is guaranteed to match the prompt's contract — and
-    // bad shapes fail loudly with field-level errors instead of silently
-    // type-asserting downstream.
-    return JSON.parse(cleaned) as T;
-  } catch {
-    throw new Error(
-      `AI returned non-JSON (prompt: ${version}). First 200 chars: ${text.slice(0, 200)}`
-    );
-  }
-}
+async function callClaude(req: AIRequest<unknown>, model: string, remainingMs: number): Promise<Reply> {
+  if (remainingMs <= 0) throw new AIServiceError("timeout", "APIUserAbortError", req.promptVersion);
 
-/* -----------------------------------------------------------------------
- * Deterministic stub used when ANTHROPIC_API_KEY is unset.
- * Lets the UI be developed and demoed end-to-end without spending tokens.
- * --------------------------------------------------------------------- */
-function stubResponse<T>(req: AIRequest): T {
-  if (
-    req.promptVersion.startsWith("analysis@") ||
-    req.promptVersion.startsWith("report-card@")
-  ) {
-    const result: AnalysisResult = {
-      whatINotice:
-        "Your child is working on grade-level material but is missing some early decoding skills. With short, focused practice they should catch up quickly.",
-      keySkillGaps: [
-        "Reading words with consonant blends (e.g. 'frog', 'stop')",
-        "Holding the short-vowel sound in CVC words",
-      ],
-      whatToTeachNext: [
-        "Daily 5-minute blend drill (initial blends)",
-        "Re-read CVC sentences for fluency, not speed",
-        "One short sentence dictation per day",
-      ],
-      howToTeachIt: [
-        "Lay out 6 blend cards face up. Say a sound, child picks the card.",
-        "Read 5 short CVC sentences out loud together, then child reads alone.",
-        "Dictate one sentence; child writes; you fix one thing only.",
-      ],
-      practiceWorksheet: {
-        title: "Blends + CVC warm-up",
-        difficulty: "easy",
-        questions: [
-          { id: "q1", prompt: "Read: frog", answer: "frog", difficulty: "easy" },
-          { id: "q2", prompt: "Read: stop", answer: "stop", difficulty: "easy" },
-          { id: "q3", prompt: "Fill in: ___ at  (cat/sat/mat)", answer: "any of cat/sat/mat", difficulty: "easy" },
-          { id: "q4", prompt: "Write: 'The cat sat on the mat.'", answer: "The cat sat on the mat.", difficulty: "medium" },
-          { id: "q5", prompt: "Read: trip", answer: "trip", difficulty: "medium" },
-        ],
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remainingMs);
+  try {
+    const stream = client().messages.stream(
+      {
+        model,
+        max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+        // Not marked for prompt caching. The block changes with every request
+        // (role, expectation, levels), so a cache write was paid at 1.25x on
+        // the larger prompts and never read back. Real caching needs the
+        // stable part moved ahead of the per-request part first.
+        system: req.system,
+        messages: [{ role: "user", content: userContent(req) }],
       },
-      answerKey: [
-        { questionId: "q1", answer: "frog" },
-        { questionId: "q2", answer: "stop" },
-        { questionId: "q3", answer: "cat / sat / mat" },
-        { questionId: "q4", answer: "The cat sat on the mat." },
-        { questionId: "q5", answer: "trip" },
-      ],
-      parentTips: [
-        "Keep it under 10 minutes; stop while it's still going well.",
-        "Praise effort, not speed.",
-      ],
-      nextStepPlan:
-        "Tomorrow, repeat the blend drill but swap in 'sl', 'sn', 'sm'. Re-read today's sentences once for fluency.",
-      feedbackQuestion: "Was this too easy, just right, or too hard?",
+      { signal: controller.signal, maxRetries: 1 },
+    );
+    const message = await stream.finalMessage();
+
+    return {
+      text: message.content
+        .filter((b): b is Anthropic.TextBlock => b.type === "text")
+        .map((b) => b.text)
+        .join(""),
+      stopReason: message.stop_reason,
+      usage: {
+        inputTokens: message.usage.input_tokens,
+        outputTokens: message.usage.output_tokens,
+        cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
+        cacheCreationTokens: message.usage.cache_creation_input_tokens ?? 0,
+      },
     };
-    return result as unknown as T;
+  } catch (err) {
+    throw asServiceError(err, req.promptVersion) ?? err;
+  } finally {
+    clearTimeout(timer);
   }
-  return {
-    note: "AI provider not configured — returning stub response.",
-    promptVersion: req.promptVersion,
-  } as unknown as T;
+}
+
+/**
+ * The SDK class, as a name. Spelled out because the SDK leaves `name` as
+ * "Error" and a production build minifies constructor names — so the call
+ * log recorded "Error" for every kind of failure there is.
+ */
+function sdkNameOf(err: APIError): string {
+  if (err instanceof APIUserAbortError) return "APIUserAbortError";
+  if (err instanceof APIConnectionTimeoutError) return "APIConnectionTimeoutError";
+  if (err instanceof APIConnectionError) return "APIConnectionError";
+  if (err instanceof RateLimitError) return "RateLimitError";
+  if (err instanceof AuthenticationError) return "AuthenticationError";
+  if (err instanceof PermissionDeniedError) return "PermissionDeniedError";
+  if (err instanceof NotFoundError) return "NotFoundError";
+  if (err instanceof BadRequestError) return "BadRequestError";
+  if (err instanceof UnprocessableEntityError) return "UnprocessableEntityError";
+  if (err.status === 529) return "OverloadedError";
+  if (typeof err.status === "number" && err.status >= 500) return "InternalServerError";
+  return "APIError";
+}
+
+function asServiceError(err: unknown, promptVersion: string): AIServiceError | null {
+  if (!(err instanceof APIError)) return null;
+  const sdkName = sdkNameOf(err);
+  const make = (kind: ServiceFailure) => new AIServiceError(kind, sdkName, promptVersion);
+
+  if (err instanceof APIUserAbortError || err instanceof APIConnectionTimeoutError) return make("timeout");
+  if (err instanceof RateLimitError || err.status === 529) return make("busy");
+  if (err instanceof APIConnectionError) return make("unavailable");
+
+  if (
+    err instanceof AuthenticationError ||
+    err instanceof PermissionDeniedError ||
+    err instanceof NotFoundError
+  ) {
+    // The operator needs this one spelled out: a wrong key or a retired
+    // model name fails every single request. API error text describes the
+    // request, not what the parent typed.
+    console.error(`[ai] ${sdkName} ${err.status}: ${err.message}`);
+    return make("misconfigured");
+  }
+  if (err instanceof BadRequestError || err instanceof UnprocessableEntityError || err.status === 413) {
+    console.error(`[ai] ${sdkName} ${err.status}: ${err.message}`);
+    return make("rejected");
+  }
+  return make("unavailable");
 }

@@ -8,6 +8,17 @@
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+/**
+ * A photo as it is handed to the model. The API takes an image of up to
+ * 10 MB once base64-encoded, which is 7.5 MB of file; this leaves a margin.
+ * The browser shrinks a photo before sending it (lib/imageShrink.ts), so in
+ * practice only a browser that could not do that ever meets this limit.
+ */
+export const MAX_IMAGE_BYTES = 7 * 1024 * 1024;
+
+/** A file that has been sitting this long was abandoned mid-upload. */
+export const STALE_UPLOAD_MS = 15 * 60 * 1000;
+
 export const ACCEPTED = {
   "image/png": "image",
   "image/jpeg": "image",
@@ -53,6 +64,50 @@ export function sizeReason(bytes: number): string | null {
     return `That file is ${mb} MB and the limit is 10 MB. A photo of one page is usually under 5.`;
   }
   return null;
+}
+
+/** The photo is fine to choose and still too big to send. Null when it fits. */
+export function imageSizeReason(bytes: number): string | null {
+  if (bytes <= MAX_IMAGE_BYTES) return null;
+  const mb = (bytes / 1024 / 1024).toFixed(1);
+  return `That photo is ${mb} MB, and a photo needs to be under 7 MB for us to read it. Retake it at a lower resolution, or save the page as a PDF.`;
+}
+
+const EXTENSION: Record<AcceptedType, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+  "text/plain": "txt",
+};
+
+/**
+ * What a stored file is called: by its type, never by its own name.
+ *
+ * A report card off a phone is named things like "Report card - <the
+ * child's full name>.pdf", and that name would otherwise be written into
+ * the storage key and the uploads row. The privacy page says there is
+ * nowhere in the database a full name could be held. Now that is true of
+ * file names too.
+ */
+export function neutralName(mime: string): string {
+  const ext = (EXTENSION as Record<string, string | undefined>)[mime];
+  return ext ? `upload.${ext}` : "upload";
+}
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const OWN_PATH = new RegExp(`^(${UUID})/${UUID}-[A-Za-z0-9._-]{1,64}$`, "i");
+
+/**
+ * Is this a path storagePath() could have produced for this person?
+ *
+ * The storage policy already keeps everyone in their own folder. This is
+ * the same question asked in the app, so a path that arrived from anywhere
+ * other than our own row is refused before storage is ever asked.
+ */
+export function isOwnUploadPath(userId: string, path: string): boolean {
+  const match = OWN_PATH.exec(path);
+  return match !== null && match[1].toLowerCase() === userId.toLowerCase() && !path.includes("..");
 }
 
 /**

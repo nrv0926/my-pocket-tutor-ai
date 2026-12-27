@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { explainExpectation } from "@/lib/actions/explain";
+import { explainExpectationAction } from "@/lib/actions/explain";
+import { COULD_NOT_REACH } from "@/lib/actionResult";
 import type { Explanation } from "@/types/explain";
 
 /**
@@ -42,16 +43,16 @@ export default function ExpectationNote({
             setBusy(true);
             setError(null);
             try {
-              setNote(
-                await explainExpectation({
-                  subject,
-                  grade,
-                  program: program as "core" | "extended" | "immersion" | null,
-                  code,
-                })
-              );
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not explain that one.");
+              const res = await explainExpectationAction({
+                subject,
+                grade,
+                program: program as "core" | "extended" | "immersion" | null,
+                code,
+              });
+              if (res.ok) setNote(res.data);
+              else setError(res.error);
+            } catch {
+              setError(COULD_NOT_REACH);
             } finally {
               setBusy(false);
             }

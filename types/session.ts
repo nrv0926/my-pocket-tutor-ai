@@ -142,6 +142,13 @@ export interface LessonExtra {
    * with nothing to pre-teach.
    */
   trickyWords?: string[];
+  /**
+   * Decodable passages only: the phonics stage (1–7) the passage was written
+   * for, as the model declared it. The server checks every word against it
+   * (lib/worksheetQuality.ts), which it could not do while the stage lived
+   * only in the model's head. Absent on passages saved before this existed.
+   */
+  stage?: number;
 }
 
 /** The structured nine-section AI output. Order is fixed — see CLAUDE.md §5. */

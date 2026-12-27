@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { NOT_YOURS, UserFacingError, asResult } from "@/lib/actionErrors";
+import type { ActionResult } from "@/lib/actionResult";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { booleanToMode } from "@/types/progress";
 import type { ParentFeedback, SkillStatus } from "@/types/progress";
@@ -37,7 +39,7 @@ export async function saveParentFeedback(input: {
     .select("id, child_id, top_skill_gaps, difficulty")
     .eq("id", parsed.sessionId)
     .single();
-  if (loadErr || !session) throw new Error("Session not found.");
+  if (loadErr || !session) throw new UserFacingError(NOT_YOURS);
 
   const skills: string[] = Array.isArray(session.top_skill_gaps) && session.top_skill_gaps.length
     ? session.top_skill_gaps
@@ -63,8 +65,20 @@ export async function saveParentFeedback(input: {
   }));
 
   const { error: insertErr } = await supabase.from("progress_records").insert(rows);
-  if (insertErr) throw new Error(`Could not save feedback: ${insertErr.message}`);
+  if (insertErr) {
+    console.error(`[progress] insert failed: ${insertErr.code}`);
+    throw new UserFacingError("We couldn't save that. Please try again.");
+  }
 
   revalidatePath(`/progress/${session.child_id}`);
   revalidatePath("/dashboard");
+}
+
+export async function saveParentFeedbackAction(
+  input: Parameters<typeof saveParentFeedback>[0],
+): Promise<ActionResult> {
+  return asResult("saveParentFeedback", "We couldn't save that. Please try again.", async () => {
+    await saveParentFeedback(input);
+    return undefined;
+  });
 }

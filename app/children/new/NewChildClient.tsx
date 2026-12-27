@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ChildProfileForm from "@/components/ChildProfileForm";
-import { createChild } from "@/lib/actions/children";
+import { createChildAction } from "@/lib/actions/children";
+import { COULD_NOT_REACH } from "@/lib/actionResult";
 import type { Role } from "@/types/child";
 
 export default function NewChildClient({
@@ -30,13 +31,14 @@ export default function NewChildClient({
         onSubmit={async (data) => {
           setError(null);
           try {
-            const { id } = await createChild(data);
+            const res = await createChildAction(data);
+            if (!res.ok) return setError(res.error);
             // A brand-new profile has no progress to show. Send them to
             // the doors instead of an empty chart.
-            router.push(`/start?child=${id}`);
+            router.push(`/start?child=${res.data.id}`);
             router.refresh();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not save profile.");
+          } catch {
+            setError(COULD_NOT_REACH);
           }
         }}
       />

@@ -70,8 +70,9 @@ export default function PrivacyPage() {
           ]}
         />
         <p>
-          You can choose to keep a file instead. Even then, only you can ever see it,
-          and you can delete it any time from Settings.
+          That happens whether the analysis works or not, and there is no setting that
+          keeps a file. If something interrupts it part-way, the file is cleared the
+          next time you open the app.
         </p>
         <p>
           Before every single upload we remind you to cover up names, school names, and
@@ -124,13 +125,18 @@ export default function PrivacyPage() {
         <p>At any time, you can:</p>
         <DocList
           items={[
-            "Edit or delete a child profile.",
-            "Delete an uploaded file.",
-            "Delete a saved plan.",
-            "Delete your whole account — children, plans, files, and progress all go with it.",
+            "Edit or delete a child profile, from your dashboard or Settings.",
+            "Delete a saved plan, from the bottom of the plan itself.",
+            "Delete your whole account from Settings — children, plans, files, and progress all go with it, immediately.",
             "Email us for a copy of your data.",
           ]}
         />
+        <p>
+          One detail about deleting an account: the email address you sign in with is
+          held by our sign-in provider, separately from everything else. It has nothing
+          attached to it once your account is deleted, and the confirmation page tells
+          you whether it has been removed yet.
+        </p>
       </DocSection>
 
       <DocSection title="Where your data lives">

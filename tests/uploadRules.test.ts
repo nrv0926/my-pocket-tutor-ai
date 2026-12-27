@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCEPTED,
   HEIC_ADVICE,
+  MAX_IMAGE_BYTES,
   MAX_UPLOAD_BYTES,
+  imageSizeReason,
+  isOwnUploadPath,
   kindOf,
+  neutralName,
   rejectReason,
   sizeReason,
   sniffType,
@@ -180,5 +185,64 @@ describe("sizeReason", () => {
     expect(sizeReason(0)).toBe("That file is empty.");
     expect(sizeReason(MAX_UPLOAD_BYTES)).toBeNull();
     expect(sizeReason(MAX_UPLOAD_BYTES + 1)).toContain("10 MB");
+  });
+});
+
+describe("a photo small enough for the model to take", () => {
+  it("has its own, lower limit than the file picker", () => {
+    expect(MAX_IMAGE_BYTES).toBeLessThan(MAX_UPLOAD_BYTES);
+    // The API takes 10 MB of base64, which is three quarters of that in file.
+    expect(Math.ceil(MAX_IMAGE_BYTES / 3) * 4).toBeLessThan(10 * 1024 * 1024);
+  });
+
+  it("says how big the photo was and what to do about it", () => {
+    expect(imageSizeReason(MAX_IMAGE_BYTES)).toBeNull();
+    const r = imageSizeReason(9 * 1024 * 1024);
+    expect(r).toContain("9.0 MB");
+    expect(r).toMatch(/lower resolution|PDF/);
+  });
+});
+
+describe("what a stored file is called", () => {
+  it("is named for its type and never for what it was called on the device", () => {
+    expect(neutralName("image/jpeg")).toBe("upload.jpg");
+    expect(neutralName("image/png")).toBe("upload.png");
+    expect(neutralName("image/webp")).toBe("upload.webp");
+    expect(neutralName("application/pdf")).toBe("upload.pdf");
+    expect(neutralName("text/plain")).toBe("upload.txt");
+  });
+
+  it("has a name for a type it does not know, too", () => {
+    expect(neutralName("")).toBe("upload");
+    expect(neutralName("application/zip")).toBe("upload");
+  });
+
+  it("covers every type we accept", () => {
+    for (const type of Object.keys(ACCEPTED)) expect(neutralName(type)).toMatch(/^upload\.[a-z]+$/);
+  });
+});
+
+describe("whose path it is", () => {
+  const me = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const them = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const id = "11111111-1111-4111-8111-111111111111";
+
+  it("accepts exactly what storagePath() produces for that person", () => {
+    expect(isOwnUploadPath(me, storagePath(me, id, neutralName("application/pdf")))).toBe(true);
+    expect(isOwnUploadPath(me, storagePath(me, id, "Report card (final).PDF"))).toBe(true);
+    expect(isOwnUploadPath(me.toUpperCase(), storagePath(me, id, "upload.jpg"))).toBe(true);
+  });
+
+  it.each([
+    ["someone else's folder", `${them}/${id}-upload.jpg`],
+    ["a path that climbs out", `${me}/../${them}/${id}-upload.jpg`],
+    ["a deeper path", `${me}/extra/${id}-upload.jpg`],
+    ["no upload id", `${me}/upload.jpg`],
+    ["the bare folder", `${me}/`],
+    ["a leading slash", `/${me}/${id}-upload.jpg`],
+    ["an encoded separator", `${me}/${id}-upload%2F..%2Fx.jpg`],
+    ["an empty path", ""],
+  ])("refuses %s", (_label, path) => {
+    expect(isOwnUploadPath(me, path)).toBe(false);
   });
 });

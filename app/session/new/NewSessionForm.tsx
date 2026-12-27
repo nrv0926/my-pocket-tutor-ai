@@ -7,22 +7,12 @@ import SessionModePicker, { sessionMode } from "@/components/SessionModePicker";
 import ExpectationPicker from "@/components/ExpectationPicker";
 import AchievementLevelPicker from "@/components/AchievementLevelPicker";
 import LevelSpreadPicker, { type LevelSpread } from "@/components/LevelSpreadPicker";
-import { createLearningSession } from "@/lib/actions/sessions";
+import { createLearningSessionAction } from "@/lib/actions/sessions";
+import { COULD_NOT_REACH, failureOf, isRedirectSignal } from "@/lib/actionResult";
 import { SUBJECTS } from "@/types/child";
 import type { AchievementLevel, Grade, Subject } from "@/types/child";
 import type { GradeId, Program, SubjectId } from "@/types/curriculum";
 import type { ExtraKind, SessionInputType } from "@/types/session";
-
-/** Server actions throw this internal signal when they call redirect(). */
-function isRedirectSignal(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err &&
-    typeof (err as { digest: unknown }).digest === "string" &&
-    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
-}
 
 type ChildOption = { id: string; nickname: string; grade: string; kind?: "student" | "class" };
 
@@ -120,7 +110,8 @@ export default function NewSessionForm({
         setSubmitting(true);
         setError(null);
         try {
-          await createLearningSession({
+          // Redirects to /results/[id] when it works; only a failure comes back.
+          const result = await createLearningSessionAction({
             childId,
             inputType: mode,
             subject,
@@ -133,10 +124,11 @@ export default function NewSessionForm({
             extras,
             text: text.trim(),
           });
-          // createLearningSession redirects to /results/[id] internally.
+          const failure = failureOf(result);
+          if (failure) setError(failure);
         } catch (err) {
           if (isRedirectSignal(err)) throw err;
-          setError(err instanceof Error ? err.message : "Could not create session.");
+          setError(COULD_NOT_REACH);
         } finally {
           setSubmitting(false);
         }

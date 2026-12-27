@@ -1,6 +1,6 @@
 import { SYSTEM_PROMPT } from "@/lib/prompts";
 
-export const EXPLAIN_PROMPT_VERSION = "explain@2026-08-30.1";
+export const EXPLAIN_PROMPT_VERSION = "explain@2026-12-27.1";
 
 /**
  * Put one curriculum expectation into plain English.

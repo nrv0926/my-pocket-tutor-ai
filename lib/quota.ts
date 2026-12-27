@@ -1,5 +1,6 @@
 import "server-only";
 
+import { UserFacingError } from "@/lib/actionErrors";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 /**
@@ -9,7 +10,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
  */
 const DEFAULT_DAILY_LIMIT = 20;
 
-export class QuotaExceededError extends Error {
+export class QuotaExceededError extends UserFacingError {
   readonly used: number;
   readonly limit: number;
   constructor(used: number, limit: number) {

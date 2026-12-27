@@ -231,6 +231,46 @@ describe("createLearningSession", () => {
     });
   });
 
+  /**
+   * A class is described by how many students sit at each level, and a
+   * teacher fills in only the levels her room contains. The validator has to
+   * accept that — a schema that wanted all four would refuse nearly every
+   * real class, and it would do so with a message about "the form".
+   */
+  describe("a class spread", () => {
+    const runClass = (achievementSpread: Record<string, number>) =>
+      createLearningSession({
+        childId: CHILD_ID,
+        inputType: "plan",
+        subject: "mathematics" as StoredSubject,
+        expectationCode: "B2.1",
+        achievementSpread,
+        worksheetLevels: ["2", "3"],
+        text: "",
+      }).catch((e: Error) => e);
+
+    it("is accepted when it names only the levels in the room", async () => {
+      const err = (await runClass({ "2": 6, "3": 14 })) as Error;
+      expect(err.message).toContain("NEXT_REDIRECT");
+      expect(calls.some((c) => c.table === "learning_sessions")).toBe(true);
+    });
+
+    it("is accepted with all four levels, including an empty one", async () => {
+      const err = (await runClass({ "1": 0, "2": 6, "3": 14, "4": 3 })) as Error;
+      expect(err.message).toContain("NEXT_REDIRECT");
+    });
+
+    it("is refused for a level Ontario does not have, or a class of thousands", async () => {
+      const refused: Record<string, number>[] = [{ "5": 3 }, { R: 2 }, { "3": 5000 }, { "3": -1 }, { "3": 2.5 }];
+      for (const bad of refused) {
+        calls.length = 0;
+        const err = (await runClass(bad)) as Error;
+        expect(err.message, JSON.stringify(bad)).not.toContain("NEXT_REDIRECT");
+        expect(calls.some((c) => c.table === "learning_sessions")).toBe(false);
+      }
+    });
+  });
+
   it("rejects input that fails validation before touching the model", async () => {
     const err = (await createLearningSession({
       childId: "not-a-uuid",

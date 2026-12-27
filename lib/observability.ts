@@ -2,6 +2,7 @@ import "server-only";
 
 import { getServerSupabase } from "@/lib/supabaseServer";
 import type { AIUsage } from "@/lib/aiService";
+import type { QualityCounts } from "@/types/quality";
 
 /**
  * Append-only log of every AI invocation: success, error, and quota
@@ -28,6 +29,9 @@ export interface AICallLog {
   errorClass?: string | null;
   latencyMs: number;
   usage?: AIUsage | null;
+  /** Times the model was asked again because a reply could not be used. */
+  outputRetries?: number;
+  quality?: QualityCounts | null;
 }
 
 export async function logAICall(entry: AICallLog): Promise<void> {
@@ -38,7 +42,7 @@ export async function logAICall(entry: AICallLog): Promise<void> {
     } = await supabase.auth.getUser();
     if (!user) return;
 
-    const { error } = await supabase.from("ai_calls").insert({
+    const base = {
       user_id: user.id,
       child_id: entry.childId ?? null,
       prompt_version: entry.promptVersion,
@@ -50,10 +54,26 @@ export async function logAICall(entry: AICallLog): Promise<void> {
       output_tokens: entry.usage?.outputTokens ?? null,
       cache_read_tokens: entry.usage?.cacheReadTokens ?? null,
       cache_creation_tokens: entry.usage?.cacheCreationTokens ?? null,
-    });
-    if (error) {
-      console.error("[ai_calls] insert failed:", error.message);
+    };
+    const quality = {
+      output_retries: entry.outputRetries ?? null,
+      keys_corrected: entry.quality?.keysCorrected ?? null,
+      items_dropped: entry.quality?.itemsDropped ?? null,
+    };
+
+    const { error } = await supabase.from("ai_calls").insert({ ...base, ...quality });
+    if (!error) return;
+
+    // The three quality columns arrived in migration 0012. A database that
+    // has not had it yet must not lose the whole log line over them, so the
+    // row is written again without them and /settings names the migration.
+    if (/column|schema cache/i.test(error.message)) {
+      const retry = await supabase.from("ai_calls").insert(base);
+      if (!retry.error) return;
+      console.error("[ai_calls] insert failed:", retry.error.message);
+      return;
     }
+    console.error("[ai_calls] insert failed:", error.message);
   } catch (err) {
     const message = err instanceof Error ? err.message : "unknown";
     console.error("[ai_calls] logger crashed:", message);

@@ -3,15 +3,16 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { generate, currentModel } from "@/lib/aiService";
-import { classifyError, logAICall } from "@/lib/observability";
+import { NOT_YOURS, SIGNED_OUT, UserFacingError, asResult } from "@/lib/actionErrors";
+import type { ActionResult } from "@/lib/actionResult";
+import { parseAnalysisResult } from "@/lib/analysisSchema";
+import { generateForUser } from "@/lib/generation";
+import { checkedAnalysis } from "@/lib/planChecks";
 import {
   buildAnalysisPrompt,
   buildReportCardPrompt,
   type RecentFeedbackEntry,
 } from "@/lib/prompts";
-import { QuotaExceededError, consumeAIQuota } from "@/lib/quota";
-import { assignQuestionIds } from "@/lib/worksheetIds";
 import { INDEPENDENT_MODES } from "@/types/progress";
 import { getRole } from "@/lib/role";
 import { mapToSkillIds, skillLabel } from "@/lib/skillGapEngine";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/foundationsContinuum";
 import type { ItemEvidenceRow, PreviousSession } from "@/lib/prompts";
 import type { GradeId } from "@/types/curriculum";
-import type { Grade, LearningNeed, Subject } from "@/types/child";
+import type { Accommodation, Grade, LearningNeed, Subject } from "@/types/child";
 import {
   STORED_SUBJECTS,
   normalizeSubject,
@@ -43,15 +44,14 @@ import type { ParentFeedback } from "@/types/progress";
 /**
  * Single end-to-end MVP path:
  *
- *   paste text  →  call generate()  →  save the session  →  /results/[id]
+ *   paste text  →  generate  →  check  →  save the session  →  /results/[id]
  *
  * Inputs validated. RLS scopes child reads to the parent. Uploaded files
- * are not handled here — the input is plain text only at MVP.
+ * are not handled here — see lib/actions/uploads.ts.
  *
- * TODO (post-MVP): replace the manual JSON.parse in aiService.generate()
- * with a Zod-validated structured output (output_config.format /
- * client.messages.parse). Also turn this AnalysisResultSchema into the
- * source of truth for the prompt's expected shape.
+ * Nothing the model writes is stored as it arrived: generateForUser() runs
+ * it through parseAnalysisResult (the shape) and checkedAnalysis (the
+ * content) first.
  */
 const InputSchema = z.object({
   childId: z.string().uuid(),
@@ -61,8 +61,11 @@ const InputSchema = z.object({
   expectationProgram: z.enum(["core", "extended", "immersion"]).nullable().optional(),
   planGrade: z.enum(["K", "1", "2", "3", "4", "5", "6", "7", "8"]).nullable().optional(),
   achievementLevel: z.enum(["1", "2", "3", "4"]).nullable().optional(),
+  // partialRecord: a class names only the levels it contains. A plain
+  // record keyed by an enum demands every key, which would refuse nearly
+  // every real class (tests/createLearningSession.test.ts).
   achievementSpread: z
-    .record(z.enum(["1", "2", "3", "4"]), z.number().int().min(0).max(60))
+    .partialRecord(z.enum(["1", "2", "3", "4"]), z.number().int().min(0).max(60))
     .nullable()
     .optional(),
   worksheetLevels: z.array(z.enum(["1", "2", "3", "4"])).max(4).optional(),
@@ -126,22 +129,23 @@ export async function createLearningSession(input: {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not signed in.");
+  if (!user) throw new UserFacingError(SIGNED_OUT);
 
   // RLS: this select returns no rows if the child isn't this parent's, so
   // we don't need a separate ownership check.
   const { data: child, error: childErr } = await supabase
     .from("children")
-    .select("grade, age, curriculum, learning_needs, strengths, weaknesses, parent_goal")
+    .select("grade, age, curriculum, learning_needs, accommodations, strengths, weaknesses, parent_goal")
     .eq("id", parsed.childId)
     .single();
-  if (childErr || !child) throw new Error("Child not found.");
+  if (childErr || !child) throw new UserFacingError(NOT_YOURS);
 
   const childForPrompt = {
     grade: child.grade as Grade,
     age: child.age ?? null,
     curriculum: child.curriculum as "ontario" | "common-core" | "other",
     learningNeeds: (child.learning_needs ?? []) as LearningNeed[],
+    accommodations: (child.accommodations ?? []) as Accommodation[],
     strengths: child.strengths ?? null,
     weaknesses: child.weaknesses ?? null,
     parentGoal: child.parent_goal ?? null,
@@ -277,60 +281,15 @@ export async function createLearningSession(input: {
           itemEvidence,
         });
 
-  // Per-user daily cap. Throws QuotaExceededError with a friendly message
-  // that the form already surfaces via err.message — no UI changes needed.
-  try {
-    await consumeAIQuota();
-  } catch (err) {
-    if (err instanceof QuotaExceededError) {
-      await logAICall({
-        childId: parsed.childId,
-        promptVersion: prompt.version,
-        model: currentModel(),
-        status: "quota_exceeded",
-        errorClass: "QuotaExceededError",
-        latencyMs: 0,
-      });
-    }
-    throw err;
-  }
-
-  // TODO (post-MVP): pass a Zod schema here so generate() returns a
-  // type-safe AnalysisResult instead of the manual cast below.
-  const startedAt = Date.now();
-  let aiResponse;
-  try {
-    aiResponse = await generate<AnalysisResult>({
-      system: prompt.system,
-      user: prompt.user,
-      promptVersion: prompt.version,
-    });
-  } catch (err) {
-    await logAICall({
-      childId: parsed.childId,
-      promptVersion: prompt.version,
-      model: currentModel(),
-      status: "error",
-      errorClass: classifyError(err),
-      latencyMs: Date.now() - startedAt,
-    });
-    throw err;
-  }
-
-  await logAICall({
+  // Quota, the model call, the shape check, the content checks and the log
+  // line, in that order (lib/generation.ts). The ids on the questions are
+  // the server's: item_observations.item_id points at them.
+  const { result } = await generateForUser<AnalysisResult>({
     childId: parsed.childId,
-    promptVersion: prompt.version,
-    model: aiResponse.model,
-    status: "ok",
-    latencyMs: Date.now() - startedAt,
-    usage: aiResponse.usage,
+    prompt,
+    parse: parseAnalysisResult,
+    audit: checkedAnalysis({ subject, grade: planGrade }),
   });
-
-  // Server-assigned question ids, before anything reads or stores them.
-  // item_observations.item_id points at these, so they cannot be left to
-  // the model. assignQuestionIds also drags the answer key along, which
-  // joins on them (see lib/worksheetIds.ts).
-  const result = assignQuestionIds(aiResponse.result);
   const skillIds = mapToSkillIds(result);
 
   const { data: inserted, error: insertErr } = await supabase
@@ -350,13 +309,35 @@ export async function createLearningSession(input: {
     .single();
 
   if (insertErr || !inserted) {
-    throw new Error(`Could not save session: ${insertErr?.message ?? "unknown error"}`);
+    // The code, never the message: a constraint message can quote the row.
+    console.error(`[sessions] insert failed: ${insertErr?.code ?? "no row returned"}`);
+    throw new UserFacingError(
+      "The plan was written, but we couldn't save it. Please try again — if it keeps happening, let us know.",
+    );
   }
 
   revalidatePath("/dashboard");
   revalidatePath(`/progress/${parsed.childId}`);
 
-  // redirect() throws an internal NEXT_REDIRECT signal — the calling
-  // client component must rethrow it (see NewSessionForm catch block).
+  // redirect() throws an internal NEXT_REDIRECT signal, which asResult()
+  // passes through untouched.
   redirect(`/results/${inserted.id}`);
+}
+
+/**
+ * What the form calls. Same work; a failure comes back as a sentence
+ * instead of being thrown, because production replaces a thrown message
+ * with a digest (lib/actionResult.ts).
+ */
+export async function createLearningSessionAction(
+  input: Parameters<typeof createLearningSession>[0],
+): Promise<ActionResult> {
+  return asResult(
+    "createLearningSession",
+    "We couldn't build that plan. Please try again.",
+    async () => {
+      await createLearningSession(input);
+      return undefined;
+    },
+  );
 }

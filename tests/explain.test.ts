@@ -5,6 +5,7 @@ import { findExpectation } from "@/lib/curriculum";
 
 const sql = readFileSync("supabase/migrations/0002_expectation_notes.sql", "utf8");
 const action = readFileSync("lib/actions/explain.ts", "utf8");
+const generation = readFileSync("lib/generation.ts", "utf8");
 const note = readFileSync("components/ExpectationNote.tsx", "utf8");
 
 const real = findExpectation("language", "3", "B2.1")!;
@@ -67,7 +68,10 @@ describe("the explain prompt", () => {
 
 describe("the cost of a public page", () => {
   it("only lets a signed-in person generate one", () => {
-    expect(action).toMatch(/if \(!user\) throw new Error\("Sign in/);
+    // The refusal is a UserFacingError now, so the sentence survives the
+    // trip to the browser. What happens when it fires is exercised in
+    // tests/explainAction.test.ts.
+    expect(action).toMatch(/if \(!user\) throw new UserFacingError\("Sign in/);
     expect(sql).toMatch(/with check \(auth\.uid\(\) is not null\)/);
   });
 
@@ -76,12 +80,19 @@ describe("the cost of a public page", () => {
   });
 
   it("spends a quota unit like every other generation", () => {
-    expect(action).toMatch(/consumeAIQuota\(\)/);
+    // Every generation goes through one function, and that function takes
+    // the quota before it calls the model.
+    expect(action).toMatch(/await generateForUser</);
+    expect(action).not.toMatch(/from "@\/lib\/aiService"/);
+    const quota = generation.indexOf("await consumeAIQuota()");
+    const call = generation.indexOf("await generate<");
+    expect(quota).toBeGreaterThan(0);
+    expect(quota).toBeLessThan(call);
   });
 
   it("returns the cached note instead of generating a second one", () => {
     const cacheCheck = action.indexOf("expectation_notes");
-    const generate = action.indexOf("await generate<");
+    const generate = action.indexOf("await generateForUser<");
     expect(cacheCheck).toBeGreaterThan(0);
     expect(cacheCheck).toBeLessThan(generate);
   });

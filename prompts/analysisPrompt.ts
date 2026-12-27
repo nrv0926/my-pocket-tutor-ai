@@ -10,30 +10,23 @@ import {
   worksheetLevelsContext,
   extrasContext,
   continuityContext,
+  numberRangeContext,
   progressionContext,
   type ItemEvidenceRow,
+  type PromptChild,
   type PreviousSession,
   type RecentFeedbackEntry,
 } from "@/lib/prompts";
-import type { AchievementLevel, Child, Role, Subject } from "@/types/child";
+import type { AchievementLevel, Role, Subject } from "@/types/child";
 import type { ExtraKind } from "@/types/session";
 
-export const ANALYSIS_PROMPT_VERSION = "analysis@2026-11-26.11";
+export const ANALYSIS_PROMPT_VERSION = "analysis@2026-12-27.1";
 
 /**
  * Main analysis: parent input → 9-section structured plan + worksheet.
  */
 export function buildAnalysisPrompt(args: {
-  child: Pick<
-    Child,
-    | "grade"
-    | "age"
-    | "curriculum"
-    | "learningNeeds"
-    | "strengths"
-    | "weaknesses"
-    | "parentGoal"
-  >;
+  child: PromptChild;
   subject: Subject;
   parentInput: string;
   role?: Role | null;
@@ -84,6 +77,8 @@ export function buildAnalysisPrompt(args: {
   const roleBlock = roleContext(role);
   const expectationBlock = expectationContext(expectation);
   const planGradeBlock = planGradeContext(planGrade, child.grade);
+  // The grade being PLANNED, which is the one the worksheet is held to.
+  const rangeBlock = numberRangeContext(subject, planGrade ?? child.grade);
   const achievementBlock = achievementContext(achievementLevel, achievementSpread);
   const levelsBlock = worksheetLevelsContext(worksheetLevels, achievementSpread);
   const extrasBlock = extrasContext(extras);
@@ -121,7 +116,7 @@ baseline assumption if there are signs of struggle.`;
 
   const taskAddendum = `
 ${task}
-${roleBlock ? `\n${roleBlock}\n` : ""}${expectationBlock ? `\n${expectationBlock}\n` : ""}${planGradeBlock ? `\n${planGradeBlock}\n` : ""}${achievementBlock ? `\n${achievementBlock}\n` : ""}${levelsBlock ? `\n${levelsBlock}\n` : ""}${extrasBlock ? `\n${extrasBlock}\n` : ""}${continuityBlock ? `\n${continuityBlock}\n` : ""}${progressionBlock ? `\n${progressionBlock}\n` : ""}
+${roleBlock ? `\n${roleBlock}\n` : ""}${expectationBlock ? `\n${expectationBlock}\n` : ""}${planGradeBlock ? `\n${planGradeBlock}\n` : ""}${achievementBlock ? `\n${achievementBlock}\n` : ""}${levelsBlock ? `\n${levelsBlock}\n` : ""}${extrasBlock ? `\n${extrasBlock}\n` : ""}${continuityBlock ? `\n${continuityBlock}\n` : ""}${progressionBlock ? `\n${progressionBlock}\n` : ""}${rangeBlock ? `\n${rangeBlock}\n` : ""}
 OUTPUT FORMAT
 ${NINE_SECTION_OUTPUT_SCHEMA}
 `.trim();

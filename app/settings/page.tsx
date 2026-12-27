@@ -1,3 +1,4 @@
+import ConfirmDelete from "@/components/ConfirmDelete";
 import HealthPanel from "@/components/HealthPanel";
 import SetupStatus from "@/components/SetupStatus";
 import { readHealth } from "@/lib/health";
@@ -5,15 +6,34 @@ import { runSetupChecks } from "@/lib/setupCheck";
 import Link from "next/link";
 import RoleSwitcher from "@/components/RoleSwitcher";
 import { getRole } from "@/lib/role";
+import { getServerSupabase, isSupabaseConfigured } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
+
+/** RLS scopes this to the signed-in person. Empty if anything is not set up. */
+async function readProfiles(): Promise<{ id: string; nickname: string; grade: string }[]> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const { data } = await getServerSupabase()
+      .from("children")
+      .select("id, nickname, grade")
+      .order("created_at", { ascending: true });
+    return (data ?? []).map((c) => ({ id: c.id, nickname: c.nickname, grade: c.grade }));
+  } catch {
+    return [];
+  }
+}
 
 export default async function SettingsPage() {
   const role = getRole();
   // Asked here rather than on the dashboard: this is where someone goes
   // when something is not working, and a permanent banner elsewhere would
   // be noise once it is fixed.
-  const [checks, health] = await Promise.all([runSetupChecks(), readHealth()]);
+  const [checks, health, profiles] = await Promise.all([
+    runSetupChecks(),
+    readHealth(),
+    readProfiles(),
+  ]);
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <header className="mb-6">
@@ -42,13 +62,10 @@ export default async function SettingsPage() {
       <section className="mb-6 rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm">
         <h2 className="font-display text-lg text-pop-night">Privacy</h2>
         <p className="mt-2 text-sm text-pop-night/80">
-          We never use your data to train AI models. Uploaded files are deleted
-          after analysis unless you opt in below.
+          We never use your data to train AI models. An uploaded file is read
+          once and deleted as soon as its plan is written — there is no setting
+          that keeps it.
         </p>
-        <label className="mt-3 flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5" />
-          <span>Keep my uploads in private storage so I can re-open them later.</span>
-        </label>
         <p className="mt-3 text-xs">
           <Link href="/privacy" className="text-pop-magenta underline">Read the privacy promise</Link>
           {" · "}
@@ -57,21 +74,43 @@ export default async function SettingsPage() {
       </section>
 
       <section className="mb-6 rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm">
-        <h2 className="font-display text-lg text-pop-night">Children</h2>
-        <p className="mt-2 text-sm text-pop-night/80">Manage child profiles.</p>
+        <h2 className="font-display text-lg text-pop-night">Profiles</h2>
+        {profiles.length === 0 ? (
+          <p className="mt-2 text-sm text-pop-night/80">No profiles yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {profiles.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate text-pop-night">
+                  {p.nickname}
+                  <span className="text-pop-night/60">
+                    {" · "}
+                    {p.grade === "K" ? "Kindergarten" : `Grade ${p.grade}`}
+                  </span>
+                </span>
+                <Link
+                  href={`/children/${p.id}/edit`}
+                  className="shrink-0 text-pop-magenta underline underline-offset-2"
+                >
+                  Edit or delete
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         <Link
           href="/children/new"
-          className="mt-3 inline-flex items-center rounded-full border border-pop-night px-4 py-2 text-sm font-medium text-pop-magenta hover:bg-pop-cyan"
+          className="mt-4 inline-flex items-center rounded-full border border-pop-night px-4 py-2 text-sm font-medium text-pop-magenta hover:bg-pop-cyan"
         >
-          Add a child
+          Add a profile
         </Link>
       </section>
 
       <section className="mb-6 rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm">
         <h2 className="font-display text-lg text-pop-night">Subscription</h2>
         <p className="mt-2 text-sm text-pop-night/80">
-          You&apos;re on the <strong>Free</strong> plan. Stripe billing wires up in
-          Phase 1.5.
+          You&apos;re on the <strong>Free</strong> plan. Paid plans aren&apos;t switched
+          on yet, so nothing here will charge you.
         </p>
         <Link
           href="/pricing"
@@ -95,15 +134,14 @@ export default async function SettingsPage() {
 
       <section className="rounded-2xl border border-pop-night bg-pop-tangerine p-5">
         <h2 className="font-display text-lg text-pop-night">Delete account</h2>
-        <p className="mt-2 text-sm text-pop-night/80">
-          Removes your children, sessions, files, and progress records. This cannot be undone.
+        <p className="mb-3 mt-2 text-sm text-pop-night/80">
+          Removes every profile, plan, worksheet, file and progress record, then signs you out.
         </p>
-        <button
-          type="button"
-          className="mt-3 rounded-full border border-pop-night bg-white px-4 py-2 text-sm font-medium text-pop-night hover:bg-pop-yellow"
-        >
-          Delete my account
-        </button>
+        <ConfirmDelete
+          target={{ kind: "account" }}
+          label="Delete my account"
+          consequence="This deletes every profile and everything saved for them — plans, worksheets, four-week plans and all recorded progress."
+        />
       </section>
     </div>
   );

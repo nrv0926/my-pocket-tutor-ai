@@ -5,6 +5,7 @@ import ContinueCard from "@/components/ContinueCard";
 import ProgressTracker from "@/components/ProgressTracker";
 import { getRole } from "@/lib/role";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { sweepStaleUploads } from "@/lib/uploadStorage";
 import { summarize } from "@/lib/progressEngine";
 import { continuityFor } from "@/lib/continuity";
 import type { ProgressRecord } from "@/types/progress";
@@ -22,6 +23,11 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
   // Middleware already redirected unauthenticated users; keep this for safety.
   if (!user) return null;
+
+  // "If something interrupts it, the file is cleared the next time you open
+  // the app" (privacy page). This is that: one small query, and a call to
+  // storage only when an interrupted upload is actually found.
+  await sweepStaleUploads(supabase, user.id);
 
   // Pull the parent's children, recent sessions, and progress records in
   // parallel. RLS scopes everything to this auth.uid().

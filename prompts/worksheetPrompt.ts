@@ -2,7 +2,7 @@ import { SYSTEM_PROMPT } from "@/lib/prompts";
 import type { Child } from "@/types/child";
 import type { Difficulty } from "@/types/session";
 
-export const WORKSHEET_PROMPT_VERSION = "worksheet@2026-04-27.2";
+export const WORKSHEET_PROMPT_VERSION = "worksheet@2026-12-27.1";
 
 /**
  * Worksheet generator: a focused practice sheet for one target skill.
@@ -25,7 +25,7 @@ The parent prints this and works through it with the child in 10–15 minutes.
 Rules specific to this task:
 - 5 to 8 questions ONLY. No more, no fewer.
 - Each question stands alone (no "see Q3").
-- Use real-life examples a Canadian K–6 child would recognise.
+- Use real-life examples a Canadian K–8 child would recognise.
 - For reading skills, respect the science-of-reading order. If the target
   skill is decoding, do NOT slip in comprehension questions.
 - For math, scaffold from concrete to abstract.

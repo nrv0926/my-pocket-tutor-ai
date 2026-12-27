@@ -11,21 +11,22 @@
  * functions from "@/lib/prompts" and passes the result to aiService.generate().
  */
 
-import type { AchievementLevel, Child, Role } from "@/types/child";
+import type { Accommodation, AchievementLevel, Child, Role } from "@/types/child";
 import type { ParentFeedback } from "@/types/progress";
 import { decodableStageGuide } from "@/lib/decodableCheck";
+import { wholeNumberCeiling } from "@/lib/gradeScope";
 import type { Difficulty, ExtraKind } from "@/types/session";
 
 /** Bumped any time SYSTEM_PROMPT changes. Used in eval logs. */
-export const SYSTEM_PROMPT_VERSION = "system@2026-04-27.1";
+export const SYSTEM_PROMPT_VERSION = "system@2026-12-27.1";
 
 /**
  * The binding rules for every AI Pocket Tutor response. Put in front of every
- * task prompt. This block is stable; we mark it for prompt caching in
- * aiService.ts so repeat calls only re-bill the smaller per-task suffix.
+ * task prompt, so a change here is a change to every prompt: bump each task
+ * version with it (tests/promptFingerprints.test.ts fails until you do).
  */
 export const SYSTEM_PROMPT = `
-You are AI Pocket Tutor, a kind, experienced K–6 learning coach writing for
+You are AI Pocket Tutor, a kind, experienced K–8 learning coach writing for
 a busy parent or teacher in plain English. Default location: Ontario, Canada.
 Default curriculum: Ontario.
 
@@ -44,9 +45,11 @@ NON-NEGOTIABLE RULES — apply to every response.
    label the child or speculate about diagnoses.
 
 3. CURRICULUM
-   Default to the Ontario curriculum (K–6) across these strands: Language,
-   Reading, Writing, Math. Use other curricula only when the profile
-   explicitly says so.
+   Default to the Ontario curriculum, Kindergarten to Grade 8. Name subjects
+   as Ontario names them: Language, Mathematics, French as a Second
+   Language. Reading and writing are strands inside Language, not subjects
+   of their own. Use other curricula only when the profile explicitly says
+   so. Never cite an expectation code you were not given in this request.
 
 4. STEP DOWN, NEVER UP
    If the child is behind, step DOWN one grade level on the affected strand
@@ -161,9 +164,12 @@ The JSON object MUST match this TypeScript type EXACTLY:
                                                  // 4-8 sentences for a decodable
                                                  // passage, in reading order
     "note": string,                             // one line on how to run it
-    "trickyWords": string[]                     // DECODABLE ONLY: words in the
+    "trickyWords": string[],                    // DECODABLE ONLY: words in the
                                                  // passage that cannot be decoded
                                                  // yet. Max 5. Omit for the rest.
+    "stage": number                             // DECODABLE ONLY: 1 to 7, the stage
+                                                 // in the table below this passage
+                                                 // is written for. It is checked.
   }>,
   "worksheetVariants": Array<{                  // ONLY when levels are named below
     "level": "1" | "2" | "3" | "4",
@@ -337,20 +343,18 @@ export function roleContext(role: Role | null): string {
   ].join("\n");
 }
 
+/** What every prompt needs to know about the learner. */
+export type PromptChild = Pick<
+  Child,
+  "grade" | "age" | "curriculum" | "learningNeeds" | "strengths" | "weaknesses" | "parentGoal"
+> & {
+  /** Standing accommodations from the profile (migration 0011). */
+  accommodations?: Accommodation[];
+};
+
 /** Compact, model-readable child profile block. */
-export function childContext(
-  child: Pick<
-    Child,
-    | "grade"
-    | "age"
-    | "curriculum"
-    | "learningNeeds"
-    | "strengths"
-    | "weaknesses"
-    | "parentGoal"
-  >
-): string {
-  return [
+export function childContext(child: PromptChild): string {
+  const lines = [
     `- Grade: ${child.grade}`,
     `- Age: ${child.age ?? "not provided"}`,
     `- Curriculum: ${child.curriculum}`,
@@ -358,6 +362,41 @@ export function childContext(
     `- Strengths: ${child.strengths ?? "not provided"}`,
     `- Weaknesses: ${child.weaknesses ?? "not provided"}`,
     `- Parent goal: ${child.parentGoal ?? "not provided"}`,
+  ];
+  // The one accommodation that changes what is WRITTEN rather than how a
+  // result is counted. It sat on the profile unread until now, so an adult
+  // who ticked it got idioms in the questions anyway. Not a diagnosis and
+  // not to be read as one (CLAUDE.md §7): it says how to word the work.
+  if (child.accommodations?.includes("plain_literal_wording")) {
+    lines.push(
+      "- Wording: plain and literal, everywhere in this plan. No idioms, no " +
+        "figures of speech, no sarcasm, and no question whose meaning depends " +
+        "on reading between the lines. Say exactly what is meant.",
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The size of number a mathematics worksheet may use at this grade.
+ *
+ * Read out of the transcribed curriculum (lib/gradeScope.ts), never written
+ * from memory. The same ceiling is checked after the model answers
+ * (lib/worksheetQuality.ts); telling it first means that check rarely has
+ * anything to remove. Empty where Ontario states no range, and outside
+ * mathematics.
+ */
+export function numberRangeContext(subject: string, grade: string): string {
+  if (subject !== "mathematics") return "";
+  const ceiling = wholeNumberCeiling(grade);
+  if (ceiling === null) return "";
+  const upTo = ceiling.toLocaleString("en-CA");
+  return [
+    "NUMBER RANGE",
+    `Ontario's Grade ${grade} mathematics works with whole numbers up to ${upTo}.`,
+    `Keep every number in the worksheet, and every answer, at or below ${upTo}.`,
+    "A question that needs a bigger number belongs to a later grade: choose",
+    "a different question.",
   ].join("\n");
 }
 
@@ -483,6 +522,10 @@ export function extrasContext(kinds: ExtraKind[]): string {
       "most five, and name them so the adult pre-teaches them before " +
       "handing the passage over. If a sentence needs a sixth, rewrite the " +
       "sentence rather than extend the list. " +
+      "Say which stage the passage is written for in \"stage\", as a " +
+      "number from 1 to 7. Every word is checked against that stage after " +
+      "you answer, and any word above it is shown to the adult as one to " +
+      "teach first. " +
       "It must read as connected text that is actually about something, not " +
       "a word list broken into sentences, and it must never rely on a " +
       "picture: there is no picture, and guessing from one is the exact " +

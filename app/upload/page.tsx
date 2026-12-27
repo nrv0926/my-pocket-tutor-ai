@@ -2,13 +2,24 @@ import { redirect } from "next/navigation";
 import UploadClient from "./UploadClient";
 import { getRole } from "@/lib/role";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { sweepStaleUploads } from "@/lib/uploadStorage";
 
 export const dynamic = "force-dynamic";
+// Reading a document and writing a plan from it takes a minute or two. The
+// actions this page calls inherit the limit set here.
+export const maxDuration = 300;
 
 export default async function UploadPage() {
   if (!getRole()) redirect("/welcome?next=%2Fupload");
 
   const supabase = getServerSupabase();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  // A file whose analysis was interrupted is cleared the next time its
+  // owner is here (lib/uploadStorage.ts).
+  if (user) await sweepStaleUploads(supabase, user.id);
+
   const { data: children } = await supabase
     .from("children")
     .select("id, nickname, grade")

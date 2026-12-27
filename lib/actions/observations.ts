@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { NOT_YOURS, UserFacingError, asResult } from "@/lib/actionErrors";
+import type { ActionResult } from "@/lib/actionResult";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { skillById } from "@/lib/skills";
 import { aggregateMode, verdictToObservation } from "@/types/progress";
@@ -70,14 +72,14 @@ export async function saveCapture(input: {
     .select("id, child_id, top_skill_gaps, closed_at, children!inner(kind)")
     .eq("id", parsed.sessionId)
     .single();
-  if (loadErr || !session) throw new Error("Session not found.");
+  if (loadErr || !session) throw new UserFacingError(NOT_YOURS);
 
   // A class profile has no individual items to observe. The database
   // trigger enforces this too; this is the message a person can read.
   const kind = (session.children as unknown as { kind: string } | { kind: string }[]);
   const kindValue = Array.isArray(kind) ? kind[0]?.kind : kind?.kind;
   if (kindValue === "class") {
-    throw new Error(
+    throw new UserFacingError(
       "This profile is a class. Record results against an individual student instead.",
     );
   }
@@ -118,7 +120,10 @@ export async function saveCapture(input: {
     p_rows: rows,
     p_mode: aggregate,
   });
-  if (saveErr) throw new Error(`Could not save results: ${saveErr.message}`);
+  if (saveErr) {
+    console.error(`[observations] save_capture_rows failed: ${saveErr.code}`);
+    throw new UserFacingError("We couldn't save those results. Nothing was recorded — please try again.");
+  }
 
   const saved = (result as { saved?: number } | null)?.saved ?? 0;
   const attempt = (result as { attempt?: number } | null)?.attempt ?? 1;
@@ -163,7 +168,7 @@ export async function setSessionExcluded(input: {
     .select("id, child_id")
     .eq("id", parsed.sessionId)
     .single();
-  if (loadErr || !session) throw new Error("Session not found.");
+  if (loadErr || !session) throw new UserFacingError(NOT_YOURS);
 
   const { error } = await supabase
     .from("learning_sessions")
@@ -174,11 +179,30 @@ export async function setSessionExcluded(input: {
       excluded_reason: parsed.excluded ? (parsed.reason?.trim() || null) : null,
     })
     .eq("id", session.id);
-  if (error) throw new Error(`Could not update the session: ${error.message}`);
+  if (error) {
+    console.error(`[observations] exclude update failed: ${error.code}`);
+    throw new UserFacingError("We couldn't update that session. Please try again.");
+  }
 
   revalidatePath(`/results/${session.id}`);
   revalidatePath(`/progress/${session.child_id}`);
   revalidatePath("/dashboard");
 
   return { excluded: parsed.excluded };
+}
+
+export async function saveCaptureAction(
+  input: Parameters<typeof saveCapture>[0],
+): Promise<ActionResult<{ attempt: number; saved: number; replayed: boolean }>> {
+  return asResult("saveCapture", "We couldn't save those results. Please try again.", () =>
+    saveCapture(input),
+  );
+}
+
+export async function setSessionExcludedAction(
+  input: Parameters<typeof setSessionExcluded>[0],
+): Promise<ActionResult<{ excluded: boolean }>> {
+  return asResult("setSessionExcluded", "We couldn't update that session. Please try again.", () =>
+    setSessionExcluded(input),
+  );
 }

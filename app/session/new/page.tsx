@@ -7,6 +7,9 @@ import { getRole } from "@/lib/role";
 import { roleCopy } from "@/lib/roleCopy";
 
 export const dynamic = "force-dynamic";
+// A full class plan with a worksheet per level takes a couple of minutes to
+// write. The action this page calls inherits the limit set here.
+export const maxDuration = 300;
 
 export default async function NewSessionPage({
   searchParams,
