@@ -53,9 +53,10 @@ don't exist.
 4. The only thing we keep is the analysis itself, attached to your child's
    profile, so you can come back to it later.
 
-You can choose to keep a file by ticking the "save this for me" box at upload
-time. Even then, only **you** can ever see it (Row-Level Security enforces
-this in the database) and you can delete it at any time from Settings.
+That happens whether the analysis works or not, and there is no setting that
+keeps a file. If something interrupts it part-way, the file is cleared the
+next time you open the app. The file is stored under a neutral name, never the
+name it had on your device.
 
 ## How we use AI
 
@@ -87,12 +88,19 @@ under-13 features.
 
 You can, at any time:
 
-- Edit or delete a child profile.
-- Delete an uploaded file.
-- Delete a learning session.
-- Delete your entire account (this removes children, sessions, files, and
-  progress records — gone).
+- Edit or delete a child profile, from your dashboard or Settings.
+- Delete a saved plan, from the bottom of the plan itself.
+- Delete your entire account from Settings (this removes children, sessions,
+  files, and progress records immediately — gone).
 - Email us for a copy of your data.
+
+Uploaded files need no deleting: each one is removed as soon as it has been
+read.
+
+One detail about deleting an account: the email address you sign in with is
+held by our sign-in provider, separately from everything else. It has nothing
+attached to it once your account is deleted, and the confirmation page tells
+you whether it has been removed yet.
 
 ## Where data lives
 

@@ -195,9 +195,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 
 That is genuinely all you need. Both are browser-public by design.
 
-**Leave `SUPABASE_SERVICE_ROLE_KEY` blank.** Nothing in the app reads it
-today (`lib/uploadService.ts` is the only file that would, and no page
-imports it yet). An unset secret can't leak.
+**There is no service-role key to set.** Nothing in the app reads one —
+`tests/freshProject.test.ts` fails if that ever changes — and a secret that
+is never set can't leak.
 
 `.env.local` is gitignored. Keep it that way.
 
@@ -293,6 +293,14 @@ generated on every view would let a crawler spend your money.
 
 Then **`supabase/migrations/0003_plan_progress.sql`**, one column recording
 which sessions of a four-week plan have been done.
+
+Then **`supabase/migrations/0012_pilot_hardening.sql`** (December 2026). It
+adds three count columns to the call log, the policy that makes "Delete my
+account" work, and the private `child-uploads` bucket with its size and type
+limits. It removes nothing and is safe to run twice. The app now writes to
+`child-uploads` everywhere; the older `uploads` bucket from migration 0001 is
+left alone, and once you have confirmed it is empty you can delete it from
+the dashboard.
 
 **How to tell whether you need it:** open `/settings`. If anything is
 missing, a panel there names it and says which file fixes it. If the panel is

@@ -105,7 +105,6 @@ See `.env.example` for the complete list. The minimum to run the UI is:
 | --------------------------------- | ---------------------------------- |
 | `NEXT_PUBLIC_SUPABASE_URL`        | Supabase project URL               |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY`   | Browser-safe anon key              |
-| `SUPABASE_SERVICE_ROLE_KEY`       | Server-only — never expose         |
 | `ANTHROPIC_API_KEY`               | Claude API key (omit → stub mode)  |
 | `ANTHROPIC_MODEL`                 | Defaults to `claude-opus-4-7`      |
 
@@ -147,10 +146,14 @@ restricts each object to the folder named after its owner's `auth.uid()`.
 
 ## Security notes
 
-- All uploads go to a **private** Supabase Storage bucket; URLs are signed and
-  short-lived.
-- By default, uploaded files are **deleted after analysis** unless the parent
-  explicitly opts in to keep them.
+- All uploads go straight from the browser to a **private** Supabase Storage
+  bucket, on a one-time signed URL for a path the server chose.
+- Every uploaded file is **deleted once it has been read**, whether or not the
+  analysis worked. There is no option to keep one.
+- Nothing the model writes is stored as it arrived: every plan is validated
+  and its worksheet checked first (`lib/generation.ts`).
+- The app holds no service-role key. Everything, including account deletion,
+  runs as the signed-in person through row-level security.
 - Personal identifiers (full names, school names, student numbers, addresses,
   phone numbers) are never stored. The privacy warning is shown before every
   upload.

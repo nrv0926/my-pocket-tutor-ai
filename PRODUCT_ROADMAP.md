@@ -487,12 +487,12 @@ The original entry:
 
 ### Two about generated items
 
-- **No per-grade scope check on generated numbers** (GR-02, GR-03). Ontario
-  2020 maths puts Grade 1 at 50, Grade 2 at 200, Grade 3 at 1,000 — the
-  wording is in `data/ontario/mathematics.json` and the numbers are
-  transcribed, so the ranges can be derived rather than typed. An item
-  outside the range should be dropped before it is printed. `lib/answerCheck.ts`
-  now gives the arithmetic half of this; the range half is not built.
+- ~~**No per-grade scope check on generated numbers**~~ (GR-02, GR-03) —
+  built and connected 2026-12-27. The range is derived from
+  `data/ontario/mathematics.json`, told to the model before it writes
+  (`numberRangeContext`) and checked after (`lib/worksheetQuality.ts`). An
+  item outside it is dropped, unless that would leave fewer than five
+  questions, in which case the check stands down rather than break §5.
 - **Large print** (LC-09). The print stylesheet is the MVP's only export
   (CLAUDE.md §8). A low-vision learner needs it to scale, diagrams included,
   without anything cut off.
@@ -501,6 +501,55 @@ Not on this list, because it is already answered: the scenarios' worry that
 maths would be stepped down because of reading, or one sibling's result move
 another's plan. Skills are grouped separately and `recommendAll()` reports
 them separately; LC-01, SU-10 and MC-02 are tests, and they pass.
+
+---
+
+## Pilot hardening — 2026-12-27
+
+What changed, and why, is in `docs/PILOT_HARDENING.md`. What that work
+deliberately did **not** build, in the order it matters:
+
+### Before anyone outside the pilot signs up
+
+- **Move off Next.js 14.** 14.2.35 is the last 14.x release and the line no
+  longer receives fixes; `npm audit` still lists open advisories against it
+  that only 15.5.x / 16.x close. The image optimizer, where the two
+  remote-code-execution advisories live, is switched off here and nothing
+  uses it. What remains are mainly denial-of-service reports against Server
+  Components and Server Actions. The upgrade changes how cookies and route
+  params are read (they become async) and brings React 19, and it touches
+  the sign-in flow, so it needs a real magic-link test against the live
+  project. It is its own piece of work, not a side effect.
+- **Billing.** Nothing enforces a plan or a child limit; the only cap is the
+  daily generation limit. Needs a pricing decision and a Stripe account, and
+  when it lands, deleting an account must cancel the subscription first.
+- **Run the prompts against the real model.** Every check here was tested
+  with stubbed or mocked replies. `tests/decodableEval.test.ts` is the
+  pattern for a live eval; the answer-key and range checks want the same.
+  The health panel now shows how often the checks had to correct something,
+  which is the number to watch during the pilot.
+
+### Worth doing, not urgent
+
+- **Structured outputs.** The reply is parsed and repaired by hand
+  (`lib/analysisSchema.ts`) and asked for again once if unusable. Having the
+  API enforce the JSON shape would remove the retry.
+- **Prompt caching that actually caches.** The system block was marked for
+  caching but varied per request, so cache writes were billed at 1.25× and
+  never read back. The marker is gone. Splitting the stable rules from the
+  per-task text would let them really be cached.
+- **A cheaper model for most plans.** The default is still
+  `claude-opus-4-7`. Newer and smaller models cost a fraction as much; the
+  quality counts on `/settings` are how to tell whether a switch is safe.
+- **Self-host the fonts.** `app/layout.tsx` loads them from Google, so every
+  visitor's browser makes a request to a third party. Not a tracker, but not
+  nothing for a product whose promise is privacy.
+- **A standalone worksheet generator.** `prompts/worksheetPrompt.ts` exists
+  and nothing calls it. "More practice on this skill" without a full plan is
+  the obvious use, and it should go through `generateForUser()`.
+- **The test runner.** `vitest` 4.1.5 pulls a `vite` with open advisories.
+  They concern the dev server, which this project does not run, and `npm`
+  crashes trying to move it; revisit with the framework upgrade.
 
 ---
 

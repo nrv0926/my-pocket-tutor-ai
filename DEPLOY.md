@@ -58,8 +58,8 @@ Both Supabase values are browser-public by design — that is what the anon
 key is for. Row-Level Security is what protects the data, not secrecy of
 that key.
 
-Leave `SUPABASE_SERVICE_ROLE_KEY` unset. Nothing in the app reads it today,
-and an unset secret cannot leak.
+Do not set `SUPABASE_SERVICE_ROLE_KEY`. Nothing in the app reads it — a test
+fails if that changes — and an unset secret cannot leak.
 
 `ANTHROPIC_API_KEY` is optional — see step 7.
 
@@ -99,6 +99,12 @@ each, and `child-uploads` is created private.
 > The dashboard's **Last migration: No migrations** only tracks the Supabase
 > CLI. Running the SQL by hand leaves it saying that forever. It is not
 > evidence your tables are missing.
+
+**Already have a database from before December 2026?** Run
+`supabase/migrations/0012_pilot_hardening.sql` as well (or re-run all three
+files above, which now include it). Until you do, `/settings` shows a row
+named "December 2026 update (0012)" and account deletion will refuse rather
+than half-work.
 
 **Already have a database from before August 2026?** Re-run `schema.sql`. It
 adds the `kind` column that lets a profile be a whole class rather than one

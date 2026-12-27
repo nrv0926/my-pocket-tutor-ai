@@ -41,19 +41,44 @@ get an explicit link/grant; we will not relax RLS to enable it.
 
 ## File uploads
 
-- Bucket name: `${SUPABASE_UPLOADS_BUCKET}` (default `child-uploads`).
+- Bucket name: `child-uploads`, named once in `lib/uploadBucket.ts`. Not
+  configurable: the storage policy names it in SQL.
 - The bucket is **private**. There is no public read path.
-- Uploads use a server-issued, **short-lived signed upload URL** so file bytes
-  never pass through our app server.
-- Server enforces:
-  - Max size: `MAX_UPLOAD_MB` (default 10 MB).
-  - Allowed MIME types: `image/png`, `image/jpeg`, `image/webp`,
-    `application/pdf`, `text/plain`.
-  - Filename normalization (strip path traversal characters).
-- After analysis, files are deleted from storage unless
-  `DELETE_UPLOADS_AFTER_PROCESSING=false` **and** the parent has ticked the
-  explicit "save this for me" checkbox at upload time.
+- The server chooses the path (`<user-id>/<upload-id>-upload.<ext>`) and issues
+  a one-time **signed upload URL** for exactly that path. The browser sends the
+  file straight to storage, so on the way in the bytes never pass through our
+  app server. The server then reads the file once, as the signed-in user, to
+  hand it to the model.
+- A stored file is named for its type, never for what it was called on the
+  device. A phone names a report card after the child; that name is not
+  written to storage or to the database.
+- Enforced three times — in the browser, in the server action, and by the
+  bucket itself (`file_size_limit`, `allowed_mime_types`):
+  - Max size: 10 MB; a photo must be under 7 MB as sent (the browser shrinks
+    phone photos first).
+  - Allowed types: `image/png`, `image/jpeg`, `image/webp`,
+    `application/pdf`, `text/plain`. The type is read from the file's own
+    bytes, not from its name.
+- **Every file is deleted after it is read**, whether the analysis worked or
+  not. There is no setting that keeps one. If a request dies before it can
+  clean up (a closed tab, a function killed at its time limit), the upload's
+  row still says the file is not known to be gone, and it is removed the next
+  time its owner opens the upload page or starts another upload
+  (`lib/uploadStorage.ts`).
 - Storage paths include a random UUID — they are not guessable.
+
+## Deleting data
+
+- A profile, a saved plan, a four-week plan and the whole account can each be
+  deleted by their owner, from the app, through row-level security. Nobody
+  else can (`supabase/tests/deletion.sql`).
+- Deleting the account removes stored files first, then the person's row in
+  `public.users`; every table holding a family's data cascades from that row.
+- **Known limit:** the sign-in identity (an email address in Supabase's
+  `auth.users`) cannot be deleted by a signed-in user. It is left with nothing
+  attached, the person is told so, and it is removed by hand — or
+  automatically, if the opt-in in `supabase/decisions/` is adopted. See
+  `docs/SETUP_RUNBOOK.md`.
 
 ## Privacy warning before upload
 
@@ -102,8 +127,9 @@ be stored even by accident through our forms.
 
 - Secrets live only in `.env.local` (dev) or the hosting provider's secret
   store (prod). `.env.example` is the only env file in git.
-- The Supabase service role key is **only** read inside server actions / API
-  routes; it is never imported into client components.
+- The Supabase service-role key is not read anywhere in the app, and the
+  deployment does not hold one. `tests/freshProject.test.ts` fails if any
+  file starts to.
 
 ## Dependencies
 

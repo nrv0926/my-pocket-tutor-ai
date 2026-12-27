@@ -67,11 +67,17 @@ database that already holds data — see §1.3.
 Run the migrations that have not been applied yet, in numeric order:
 
 ```
-0004_mode_of_support      0008_rubrics
-0005_session_close        0009_capture_transaction
-0006_item_observations    0010_session_exclusion
-0007_worksheet_item_ids   0011_accommodations
+0004_mode_of_support      0009_capture_transaction
+0005_session_close        0010_session_exclusion
+0006_item_observations    0011_accommodations
+0007_worksheet_item_ids   0012_pilot_hardening
+0008_rubrics
 ```
+
+`0012` is the December 2026 one: three count columns on the call log, the
+policy that lets a person delete their own account row, and the private
+`child-uploads` bucket with its limits. It removes nothing. `/settings` shows
+"December 2026 update (0012)" as missing until it has been run.
 
 `0007_down.sql` reverses 0007 and is the only reversal provided. Do not run
 it unless you are undoing 0007 deliberately.
@@ -126,8 +132,7 @@ Copy `.env.example` to `.env.local` and fill it in. From **Project Settings
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Project URL | Safe in the browser |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `anon` / publishable key | Safe in the browser |
-| `SUPABASE_SERVICE_ROLE_KEY` | `service_role` key | **Server only.** Bypasses RLS. Never in a `NEXT_PUBLIC_` variable, never in a client component |
-| `SUPABASE_UPLOADS_BUCKET` | `child-uploads` | Must match the bucket |
+| ~~`SUPABASE_SERVICE_ROLE_KEY`~~ | — | **Do not set it.** Nothing reads it, and a test fails if anything starts to |
 | `NEXT_PUBLIC_APP_URL` | Your origin | Used for redirects |
 | `ANTHROPIC_API_KEY` | <https://console.anthropic.com> | Without it, `lib/aiService.ts` returns a deterministic stub, so the UI still works end to end |
 | `ANTHROPIC_MODEL` | see below | |
@@ -151,8 +156,8 @@ Three checks, cheapest first.
    check, the fresh-project check.
 2. **Visit `/settings`** while signed in. It runs `lib/setupCheck.ts` and
    reports each piece of the database with the file that fixes it. Every row
-   should read OK. A missing bucket row naming a bucket you do not recognise
-   means `SUPABASE_UPLOADS_BUCKET` and the actual bucket disagree.
+   should read OK. The bucket is always `child-uploads` (named once, in
+   `lib/uploadBucket.ts`); if that row is missing, run `supabase/storage.sql`.
 3. **Sign in.** `/login` → magic link → you should land back on the app
    signed in. If it bounces to `?error=`, the redirect URL in §1.4 is wrong.
 
@@ -196,9 +201,8 @@ decisions that are Nicolas's, not yours.
 
 ### Ship-ready, no decision needed
 
-1. **Wire `plain_literal_wording` into the prompt.** The accommodation is
-   stored on the profile (migration 0011) and nothing reads it. Pass it to
-   the model and bump the prompt version per CLAUDE.md §4.
+1. ~~**Wire `plain_literal_wording` into the prompt.**~~ Done, December 2026
+   (`childContext()` in `lib/prompts.ts`; every prompt version bumped).
 2. **A `timed` flag on a worksheet question**, so the
    `timed_never_counts` accommodation has something to act on. Right now it
    is stored and inert, because nothing marks a question as timed.
@@ -206,6 +210,30 @@ decisions that are Nicolas's, not yours.
    MVP, and a low-vision learner needs it to scale with diagrams intact.
 
 ### Needs a decision from Nicolas first — ask, do not pick
+
+0. **Removing the sign-in email when an account is deleted.** "Delete my
+   account" removes every row and file a family has, as the signed-in person,
+   through row-level security. It cannot remove the row in Supabase's
+   `auth.users`, which holds the email address: only the service-role key or
+   a `SECURITY DEFINER` function can, and this project has a rule against
+   each (CLAUDE.md §3; §6 below). Until a decision is made the app says so
+   plainly on the confirmation page and the identity is removed by hand:
+
+   ```sql
+   -- Sign-in identities whose account has been deleted. Remove each one in
+   -- Authentication → Users. Expect this to return nothing most weeks.
+   select a.id, a.email, a.last_sign_in_at
+     from auth.users a
+     left join public.users u on u.id = a.id
+    where u.id is null and a.last_sign_in_at is not null;
+   ```
+
+   The one-file alternative is `supabase/decisions/delete_auth_identity.sql`:
+   a definer function that takes no arguments and can only remove the
+   caller's own identity. The app already calls it and treats "no such
+   function" as normal, so running that file is the whole change. It is an
+   exception to the rule in §6, which is why it is a decision and not a
+   default. `supabase/tests/auth-identity.sql` tests it.
 
 4. **`C-07`: correcting a mis-tap.** Every save takes the next attempt
    number and only attempt 1 counts, so a mis-tap is permanent and the
@@ -242,6 +270,20 @@ Things that look like progress and are not.
   joining `children.user_id = auth.uid()`. A `SECURITY DEFINER` function
   that writes user data is a second path; `save_capture_rows` is
   `SECURITY INVOKER` for exactly this reason.
+  `tests/securityPosture.test.ts` fails if the SQL a project is built from
+  gains a second definer function. (The file in `supabase/decisions/` is not
+  part of that SQL; see §5, item 0.)
+- **Do not throw a sentence at a person from a server action.** In
+  production Next.js replaces a thrown message with a digest, so the daily
+  limit, the HEIC advice and every other sentence written for a parent
+  arrived as a generic error. Actions a page calls end in `Action` and
+  return `{ ok, error }` (`lib/actionResult.ts`); throw `UserFacingError`
+  inside and let `asResult()` carry it. `tests/actionBoundary.test.ts`
+  enforces the convention.
+- **Do not store model output as it arrived.** Every generation goes through
+  `generateForUser()` (`lib/generation.ts`): quota, the call, a parser, the
+  content checks, one log line. A new feature that calls the model calls
+  that.
 - **Do not put a real child's name, grade or difficulty anywhere public.**
   `/demo`, `/demo/loop` and `/curriculum` are public routes. A first name
   beside a grade and a named difficulty identifies a child.
