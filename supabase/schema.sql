@@ -501,10 +501,24 @@ create table if not exists public.ai_calls (
   output_tokens            int,
   cache_read_tokens        int,
   cache_creation_tokens    int,
+  -- What the output checks did to the reply (0012). Counts only, so a prompt
+  -- that keeps producing wrong keys shows up as a number, never as content.
+  output_retries           int check (output_retries >= 0),
+  keys_corrected           int check (keys_corrected >= 0),
+  items_dropped            int check (items_dropped >= 0),
   created_at               timestamptz not null default now()
 );
 create index if not exists ai_calls_user_created_idx
   on public.ai_calls(user_id, created_at desc);
+
+-- Added 2026-12 (0012). Safe to re-run; older rows stay null, which reads as
+-- "not measured" rather than "nothing was wrong".
+alter table public.ai_calls
+  add column if not exists output_retries int check (output_retries >= 0);
+alter table public.ai_calls
+  add column if not exists keys_corrected int check (keys_corrected >= 0);
+alter table public.ai_calls
+  add column if not exists items_dropped int check (items_dropped >= 0);
 
 -- ---------------------------------------------------------------------
 -- subscriptions  (Stripe placeholder for MVP)

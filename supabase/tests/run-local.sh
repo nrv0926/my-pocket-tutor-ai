@@ -8,8 +8,12 @@
 # storage.objects + storage.foldername), then applies the real
 # schema.sql / policies.sql / storage.sql unmodified and runs:
 #
-#   tests/rls.sql         one parent cannot reach another's rows
-#   tests/app-writes.sql  the rows the app writes are actually accepted
+#   tests/rls.sql            one parent cannot reach another's rows
+#   tests/app-writes.sql     the rows the app writes are actually accepted
+#   tests/assessment.sql     per-question evidence and the capture transaction
+#   tests/deletion.sql       an owner can delete, nobody else can, nothing is left
+#   tests/auth-identity.sql  the opt-in function in supabase/decisions, which is
+#                            applied to this throwaway database only
 #
 # Requires: postgresql-16 (server + psql). Nothing is left running unless
 # you pass --keep.
@@ -63,7 +67,8 @@ exception when duplicate_object then null; end $$;
 grant usage on schema public, auth, storage to anon, authenticated, service_role;
 
 create table if not exists storage.buckets (
-  id text primary key, name text not null, public boolean not null default false);
+  id text primary key, name text not null, public boolean not null default false,
+  file_size_limit bigint, allowed_mime_types text[]);
 create table if not exists storage.objects (
   id uuid primary key default uuid_generate_v4(),
   bucket_id text references storage.buckets(id), name text not null, owner uuid);
@@ -91,14 +96,24 @@ grant select on auth.users to anon, authenticated, service_role;
 GRANTS
 
 fail=0
-for t in rls app-writes assessment; do
-  echo "==> tests/$t.sql"
+run_suite() {
+  echo "==> tests/$1.sql"
   if command psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 \
-       -f "$SQL_DIR/tests/$t.sql" 2>&1 | grep -E 'NOTICE|ERROR' | sed 's/^psql:[^ ]* //'; then :; fi
+       -f "$SQL_DIR/tests/$1.sql" 2>&1 | grep -E 'NOTICE|ERROR' | sed 's/^psql:[^ ]* //'; then :; fi
   if ! command psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 \
-       -f "$SQL_DIR/tests/$t.sql" >/dev/null 2>&1; then
+       -f "$SQL_DIR/tests/$1.sql" >/dev/null 2>&1; then
     echo "    FAILED"; fail=1
   fi
-done
+}
+
+for t in rls app-writes assessment deletion; do run_suite "$t"; done
+
+# The opt-in function is not part of the schema (supabase/decisions). It is
+# installed here, after the suites above have run without it, so that the
+# default path is proven on its own and the option is proven before anyone
+# chooses it.
+echo "==> applying decisions/delete_auth_identity.sql (this database only)"
+psql -f "$SQL_DIR/decisions/delete_auth_identity.sql"
+run_suite auth-identity
 
 [ "$fail" -eq 0 ] && echo "==> all SQL suites passed" || { echo "==> SQL suites FAILED"; exit 1; }

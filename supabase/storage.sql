@@ -13,9 +13,18 @@ insert into storage.buckets (id, name, public)
 values ('child-uploads', 'child-uploads', false)
 on conflict (id) do update set public = false;
 
+-- The same limits lib/uploadRules.ts enforces, held by the bucket itself.
+-- The browser uploads straight here (a file never passes through our
+-- server on the way in), so these two lines are what stop a signed-in
+-- person pushing a 2 GB video into storage with their own token.
+update storage.buckets
+   set file_size_limit    = 10485760,          -- 10 MB
+       allowed_mime_types = array['image/png','image/jpeg','image/webp','application/pdf','text/plain']
+ where id = 'child-uploads';
+
 -- A signed-in user may only touch objects under their own auth.uid()
--- folder. lib/uploadService.ts writes to `{userId}/{childId}/{uuid}-{name}`,
--- so the first path segment is the owner check.
+-- folder. Every object is written to `{userId}/{uploadId}-{name}`
+-- (lib/uploadRules.ts), so the first path segment is the owner check.
 drop policy if exists "child uploads owner all" on storage.objects;
 
 create policy "child uploads owner all"

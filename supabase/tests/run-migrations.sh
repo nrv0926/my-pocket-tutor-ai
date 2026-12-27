@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Apply migrations 0004-0011 to a database that already holds data, and
+# Apply migrations 0004-0012 to a database that already holds data, and
 # check the backfills.
 #
 # run-local.sh proves schema.sql is right for a FRESH database. It says
 # nothing about the path an existing project takes, which is the one that
 # can lose data. So this stands up the schema as it was BEFORE these
 # migrations (read straight out of git), seeds rows of every shape the
-# backfills have to handle, applies 0004 through 0011, and asserts.
+# backfills have to handle, applies 0004 through 0012, and asserts.
+#
+# BASE_REF picks the commit whose schema.sql is the starting point. The
+# default, HEAD, already contains everything, so it proves the migrations
+# are safe to re-run. To prove one actually ADDS what it claims, start from
+# before it:  BASE_REF=<commit before the migration> bash …/run-migrations.sh
 #
 # Requires: postgresql-16, git. Usage: bash supabase/tests/run-migrations.sh
 # =====================================================================
@@ -46,7 +51,8 @@ do $$ begin create role anon nologin; exception when duplicate_object then null;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
 grant usage on schema public, auth, storage to anon, authenticated, service_role;
-create table if not exists storage.buckets (id text primary key, name text not null, public boolean not null default false);
+create table if not exists storage.buckets (id text primary key, name text not null, public boolean not null default false,
+  file_size_limit bigint, allowed_mime_types text[]);
 create table if not exists storage.objects (id uuid primary key default uuid_generate_v4(),
   bucket_id text references storage.buckets(id), name text not null, owner uuid);
 alter table storage.objects enable row level security;
@@ -97,14 +103,14 @@ BEFORE_F=$(psql -tAc "select count(*) from public.progress_records where complet
 BEFORE_N=$(psql -tAc "select count(*) from public.progress_records where completed_independently is null")
 echo "    before: true=$BEFORE_T false=$BEFORE_F null=$BEFORE_N"
 
-echo "==> applying 0004 .. 0011"
-for m in 0004_mode_of_support 0005_session_close 0006_item_observations 0007_worksheet_item_ids 0008_rubrics 0009_capture_transaction 0010_session_exclusion 0011_accommodations; do
+echo "==> applying 0004 .. 0012"
+for m in 0004_mode_of_support 0005_session_close 0006_item_observations 0007_worksheet_item_ids 0008_rubrics 0009_capture_transaction 0010_session_exclusion 0011_accommodations 0012_pilot_hardening; do
   psql -f "$SQL_DIR/migrations/$m.sql"
   echo "    $m ok"
 done
 
 echo "==> applying them a second time (idempotence)"
-for m in 0004_mode_of_support 0005_session_close 0006_item_observations 0007_worksheet_item_ids 0008_rubrics 0009_capture_transaction 0010_session_exclusion 0011_accommodations; do
+for m in 0004_mode_of_support 0005_session_close 0006_item_observations 0007_worksheet_item_ids 0008_rubrics 0009_capture_transaction 0010_session_exclusion 0011_accommodations 0012_pilot_hardening; do
   psql -f "$SQL_DIR/migrations/$m.sql"
 done
 echo "    re-run clean"
@@ -242,8 +248,52 @@ begin
    where id = (select id from public.children limit 1);
   raise notice 'ok: 0011 accepts the two it does know';
 
+  -- ============ 0012: pilot hardening ============
+  select count(*) into n from information_schema.columns
+   where table_schema = 'public' and table_name = 'ai_calls'
+     and column_name in ('output_retries', 'keys_corrected', 'items_dropped');
+  if n <> 3 then raise exception '0012: ai_calls has % of the 3 quality columns', n; end if;
+  raise notice 'ok: 0012 adds the three quality columns to the call log';
+
+  insert into public.ai_calls
+    (user_id, prompt_version, model, status, latency_ms, output_retries, keys_corrected, items_dropped)
+  values ('00000000-0000-0000-0000-00000000000f', 'analysis@test', 'claude-test', 'ok', 5, 1, 2, 0);
+  raise notice 'ok: 0012 accepts a call logged with its counts';
+
+  begin
+    insert into public.ai_calls
+      (user_id, prompt_version, model, status, latency_ms, keys_corrected)
+    values ('00000000-0000-0000-0000-00000000000f', 'analysis@test', 'claude-test', 'ok', 5, -1);
+    raise exception '0012: a negative count was accepted';
+  exception when check_violation then
+    raise notice 'ok: 0012 refuses a negative count';
+  end;
+
+  select count(*) into n from pg_policies
+   where schemaname = 'public' and tablename = 'users'
+     and policyname = 'users self delete' and cmd = 'DELETE';
+  if n <> 1 then raise exception '0012: the users self delete policy is missing'; end if;
+  raise notice 'ok: 0012 lets a person delete their own account row';
+
+  select count(*) into n from storage.buckets
+   where id = 'child-uploads' and public = false and file_size_limit = 10485760
+     and allowed_mime_types @> array['image/png','image/jpeg','image/webp','application/pdf','text/plain']
+     and array_length(allowed_mime_types, 1) = 5;
+  if n <> 1 then raise exception '0012: child-uploads is missing, public, or has the wrong limits'; end if;
+  raise notice 'ok: 0012 leaves one private child-uploads bucket with the app''s limits';
+
+  select count(*) into n from pg_policies
+   where schemaname = 'storage' and tablename = 'objects' and policyname = 'child uploads owner all';
+  if n <> 1 then raise exception '0012: the child-uploads object policy is missing'; end if;
+  raise notice 'ok: 0012 scopes every object to its owner''s folder';
+
+  -- It adds; it does not take away.
+  select (select count(*) from public.children) + (select count(*) from public.learning_sessions) into n;
+  if n <> 4 then raise exception '0012: seeded rows changed (expected 4, found %)', n; end if;
+  raise notice 'ok: 0012 removed nothing that was already there';
+
   raise notice '=========================================';
-  raise notice 'MIGRATION 0004-0011 CHECKS PASSED';
+  raise notice 'MIGRATION 0004-0012 CHECKS PASSED';
   raise notice '=========================================';
 end $$;
 CHECK

@@ -30,6 +30,19 @@ create policy "users self write"
 create policy "users self update"
   on public.users for update using (auth.uid() = id) with check (auth.uid() = id);
 
+-- "Delete my account" (0012). A person may delete their own row and nobody
+-- else's — the same proof as the three policies above, so this is not a
+-- second ownership path. Everything they own hangs off this row by a
+-- cascading foreign key (children, and through children every session,
+-- plan, progress record, observation and upload; plus their call log, quota
+-- and subscription), so one delete removes all of it in one transaction.
+-- Their expectation notes stay, unsigned: those are glosses on a public
+-- document, not information about a family.
+drop policy if exists "users self delete" on public.users;
+
+create policy "users self delete"
+  on public.users for delete using (auth.uid() = id);
+
 -- --------- children ---------
 drop policy if exists "children owner all" on public.children;
 
