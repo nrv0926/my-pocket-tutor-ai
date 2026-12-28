@@ -52,7 +52,7 @@ export default function MobileMenu({ isAuthed, userEmail }: MobileMenuProps) {
         aria-expanded={open}
         aria-controls="mobile-nav-panel"
         onClick={() => setOpen((v) => !v)}
-        className="grid h-9 w-9 place-items-center rounded-lg border-[3px] border-pop-night bg-white text-pop-night shadow-pop-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-pop-pink/40"
+        className="grid h-11 w-11 place-items-center rounded-lg border-[3px] border-pop-night bg-white text-pop-night shadow-pop-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-pop-pink/40"
       >
         <svg
           viewBox="0 0 24 24"
@@ -96,7 +96,7 @@ export default function MobileMenu({ isAuthed, userEmail }: MobileMenuProps) {
                 {isAuthed ? (
                   <>
                     <MobileLink href="/dashboard" onClick={close}>Dashboard</MobileLink>
-                    <MobileLink href="/session/new" onClick={close}>New session</MobileLink>
+                    <MobileLink href="/start" onClick={close}>New plan</MobileLink>
                     <MobileLink href="/settings" onClick={close}>Settings</MobileLink>
                   </>
                 ) : (
@@ -110,10 +110,22 @@ export default function MobileMenu({ isAuthed, userEmail }: MobileMenuProps) {
                   </>
                 )}
               </ul>
-              {isAuthed && userEmail && (
-                <p className="mt-4 border-t-[3px] border-pop-night pt-4 text-xs font-medium text-pop-night/70">
-                  Signed in as {userEmail}
-                </p>
+              {isAuthed && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-pop-night pt-4">
+                  {userEmail && (
+                    <p className="min-w-0 truncate text-xs font-medium text-pop-night/70">
+                      Signed in as {userEmail}
+                    </p>
+                  )}
+                  <form action="/auth/signout" method="post">
+                    <button
+                      type="submit"
+                      className="min-h-[44px] rounded-full border-[3px] border-pop-night bg-white px-4 py-2 font-display text-xs uppercase tracking-wide text-pop-night"
+                    >
+                      Sign out
+                    </button>
+                  </form>
+                </div>
               )}
             </div>
           </nav>

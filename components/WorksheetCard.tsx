@@ -31,7 +31,7 @@ export default function WorksheetCard({
 
   return (
     <div className="space-y-6 rounded-2xl border-[3px] border-pop-night bg-white p-6 shadow-pop-sm print:border-0 print:p-0 print:shadow-none">
-      <header className="flex items-start justify-between gap-4 print:block">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between print:block">
         <div>
           <h1 className="font-display text-2xl text-pop-night">{worksheet.title}</h1>
           <p className="mt-1 text-sm text-pop-night/60 capitalize">
@@ -41,13 +41,13 @@ export default function WorksheetCard({
         <div className="flex gap-2 print:hidden">
           <button
             onClick={() => setShowKey((v) => !v)}
-            className="rounded-full border-[3px] border-pop-night px-4 py-2 text-sm hover:bg-pop-cream"
+            className="min-h-[44px] rounded-full border-[3px] border-pop-night px-4 py-2 text-sm hover:bg-pop-cream"
           >
             {showKey ? "Hide answers" : "Show answers"}
           </button>
           <button
             onClick={() => window.print()}
-            className="rounded-full bg-pop-pink px-4 py-2 text-sm font-semibold text-pop-night hover:bg-pop-yellow"
+            className="min-h-[44px] rounded-full bg-pop-pink px-4 py-2 text-sm font-semibold text-pop-night hover:bg-pop-yellow"
           >
             Print
           </button>
@@ -85,7 +85,7 @@ export default function WorksheetCard({
                 disabled={submitted}
                 onClick={() => setFeedback(f)}
                 className={[
-                  "rounded-full border px-4 py-2 text-sm",
+                  "min-h-[44px] rounded-full border px-4 py-2 text-sm",
                   feedback === f
                     ? "border-pop-night bg-pop-cyan text-pop-magenta"
                     : "border-pop-night hover:border-pop-night",
@@ -111,7 +111,7 @@ export default function WorksheetCard({
                 disabled={submitted}
                 onClick={() => setIndependent(opt.val)}
                 className={[
-                  "rounded-full border px-4 py-2 text-sm",
+                  "min-h-[44px] rounded-full border px-4 py-2 text-sm",
                   independent === opt.val
                     ? "border-pop-night bg-pop-cyan text-pop-magenta"
                     : "border-pop-night hover:border-pop-night",
@@ -138,7 +138,7 @@ export default function WorksheetCard({
               setSubmitting(false);
             }
           }}
-          className="rounded-full bg-pop-pink px-5 py-2.5 text-sm font-semibold text-pop-night shadow hover:bg-pop-yellow disabled:opacity-50"
+          className="min-h-[48px] rounded-full bg-pop-pink px-5 py-2.5 text-sm font-semibold text-pop-night shadow hover:bg-pop-yellow disabled:opacity-50"
         >
           {submitted ? "Saved ✓" : submitting ? "Saving..." : "Save feedback"}
         </button>

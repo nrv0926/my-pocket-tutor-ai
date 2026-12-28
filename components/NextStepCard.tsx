@@ -76,7 +76,7 @@ export default function NextStepCard({ rec }: { rec: Recommendation }) {
 
       {items.length > 0 && (
         <details className="mt-4">
-          <summary className="cursor-pointer text-sm font-semibold text-pop-night">
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-pop-night underline underline-offset-2">
             Show the {items.length} question{items.length === 1 ? "" : "s"} this
             is counted from
           </summary>

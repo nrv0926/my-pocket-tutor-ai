@@ -88,10 +88,10 @@ export default async function PlanPage({ params }: { params: { childId: string }
                 we&rsquo;d rather ask than invent four weeks of work for {child.nickname}.
               </p>
               <Link
-                href={`/session/new?child=${params.childId}`}
-                className="mt-4 inline-flex rounded-full border-[3px] border-pop-night bg-pop-pink px-4 py-2.5 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm hover:bg-pop-yellow"
+                href={`/start?child=${params.childId}`}
+                className="mt-4 inline-flex min-h-[48px] items-center rounded-full border-[3px] border-pop-night bg-pop-pink px-4 py-2.5 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm hover:bg-pop-yellow"
               >
-                Start a session
+                Make a plan first
               </Link>
             </>
           )}
@@ -127,8 +127,8 @@ export default async function PlanPage({ params }: { params: { childId: string }
               Progress
             </Link>{" "}
             ·{" "}
-            <Link className="underline" href={`/session/new?child=${params.childId}`}>
-              New session
+            <Link className="underline" href={`/start?child=${params.childId}`}>
+              New plan
             </Link>
           </p>
 

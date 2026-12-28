@@ -102,7 +102,7 @@ export default async function CurriculumPage({
               <Link
                 href={href({ grade: g })}
                 aria-current={g === grade ? "page" : undefined}
-                className={`inline-flex min-w-[44px] justify-center rounded-full border-[3px] border-pop-night px-3 py-1.5 font-display text-xs uppercase tracking-wide shadow-pop-sm ${
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-[3px] border-pop-night px-3 py-1.5 font-display text-xs uppercase tracking-wide shadow-pop-sm ${
                   g === grade ? "bg-pop-night text-pop-cream" : "bg-white text-pop-night hover:bg-pop-yellow"
                 }`}
               >
@@ -123,7 +123,7 @@ export default async function CurriculumPage({
               <Link
                 href={`/curriculum?${new URLSearchParams({ grade, subject: s.id }).toString()}`}
                 aria-current={s.id === subject ? "page" : undefined}
-                className={`inline-flex whitespace-nowrap rounded-full border-[3px] border-pop-night px-4 py-1.5 font-display text-xs uppercase tracking-wide shadow-pop-sm ${
+                className={`inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full border-[3px] border-pop-night px-4 py-1.5 font-display text-xs uppercase tracking-wide shadow-pop-sm ${
                   s.id === subject ? "bg-pop-night text-pop-cream" : "bg-white text-pop-night hover:bg-pop-yellow"
                 }`}
               >
@@ -145,7 +145,7 @@ export default async function CurriculumPage({
                 <Link
                   href={href({ program: p.id })}
                   aria-current={p.id === program ? "page" : undefined}
-                  className={`inline-flex whitespace-nowrap rounded-full border-[3px] border-pop-night px-4 py-1.5 font-display text-xs uppercase tracking-wide shadow-pop-sm ${
+                  className={`inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full border-[3px] border-pop-night px-4 py-1.5 font-display text-xs uppercase tracking-wide shadow-pop-sm ${
                     p.id === program ? "bg-pop-night text-pop-cream" : "bg-white text-pop-night hover:bg-pop-yellow"
                   }`}
                 >
@@ -210,7 +210,7 @@ export default async function CurriculumPage({
                       />
                       <Link
                         href={`/session/new?subject=${subject}&expectation=${encodeURIComponent(spec.code)}${program ? `&program=${program}` : ""}`}
-                        className="mt-3 inline-flex whitespace-nowrap rounded-full border-[3px] border-pop-night bg-pop-yellow px-3 py-1.5 font-display text-[11px] uppercase tracking-wide text-pop-night shadow-pop-sm"
+                        className="mt-3 inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full border-[3px] border-pop-night bg-pop-yellow px-4 py-1.5 font-display text-[11px] uppercase tracking-wide text-pop-night shadow-pop-sm"
                       >
                         Teach this →
                       </Link>

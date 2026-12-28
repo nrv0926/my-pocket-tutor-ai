@@ -28,19 +28,12 @@ export default function ContinueCard({
   const steer = feedbackSteer(feedback);
 
   return (
-    <article className="flex flex-col rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm">
+    <article className="flex w-full min-w-0 flex-col rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="font-display text-xl text-pop-night">{nickname}</h3>
+        <h3 className="min-w-0 break-words font-display text-xl text-pop-night">{nickname}</h3>
         <p className="font-display text-[11px] uppercase tracking-widest text-pop-night/50">
           {gradeName}
           {kind === "class" ? " · Class" : ""}
-          {" · "}
-          <Link
-            href={`/children/${continuity.childId}/edit`}
-            className="text-pop-magenta underline underline-offset-2"
-          >
-            Edit
-          </Link>
         </p>
       </header>
 
@@ -50,10 +43,13 @@ export default function ContinueCard({
             No sessions yet. The first one sets the baseline.
           </p>
           <Link
-            href={`/session/new?child=${continuity.childId}`}
-            className="mt-4 inline-flex items-center justify-center rounded-full border-[3px] border-pop-night bg-pop-pink px-4 py-2.5 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm transition-all hover:bg-pop-yellow"
+            href={`/start?child=${continuity.childId}`}
+            className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-full border-[3px] border-pop-night bg-pop-pink px-4 py-2.5 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm transition-all hover:bg-pop-yellow"
           >
-            Start the first session
+            Make the first plan
+          </Link>
+          <Link href={`/children/${continuity.childId}/edit`} className={quiet}>
+            Edit profile
           </Link>
         </>
       ) : (
@@ -94,36 +90,27 @@ export default function ContinueCard({
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Link
-              href={`/session/new?child=${continuity.childId}&subject=${encodeURIComponent(last.subject)}`}
-              className="inline-flex items-center justify-center rounded-full border-[3px] border-pop-night bg-pop-pink px-4 py-2.5 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm transition-all hover:bg-pop-yellow"
-            >
-              Continue learning
-            </Link>
-            <Link
-              href={`/results/${last.id}`}
-              className="text-sm text-pop-magenta underline underline-offset-2"
-            >
+          <Link
+            href={`/session/new?child=${continuity.childId}&subject=${encodeURIComponent(last.subject)}`}
+            className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-full border-[3px] border-pop-night bg-pop-pink px-4 py-2.5 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm transition-all hover:bg-pop-yellow"
+          >
+            Continue learning
+          </Link>
+          <div className="mt-1 flex flex-wrap gap-x-4">
+            <Link href={`/results/${last.id}`} className={quiet}>
               Last plan
             </Link>
-            <Link
-              href={`/print/${last.id}`}
-              className="text-sm text-pop-magenta underline underline-offset-2"
-            >
+            <Link href={`/print/${last.id}`} className={quiet}>
               Print
             </Link>
-            <Link
-              href={`/plan/${continuity.childId}`}
-              className="text-sm text-pop-magenta underline underline-offset-2"
-            >
+            <Link href={`/plan/${continuity.childId}`} className={quiet}>
               4-week plan
             </Link>
-            <Link
-              href={`/progress/${continuity.childId}`}
-              className="text-sm text-pop-magenta underline underline-offset-2"
-            >
+            <Link href={`/progress/${continuity.childId}`} className={quiet}>
               Progress
+            </Link>
+            <Link href={`/children/${continuity.childId}/edit`} className={quiet}>
+              Edit profile
             </Link>
           </div>
 
@@ -135,3 +122,7 @@ export default function ContinueCard({
     </article>
   );
 }
+
+/** A secondary link with a thumb-sized hit area around ordinary-sized text. */
+const quiet =
+  "inline-flex min-h-[44px] items-center text-sm text-pop-magenta underline underline-offset-2";

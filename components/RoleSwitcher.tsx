@@ -48,7 +48,7 @@ export default function RoleSwitcher({
               name="role"
               value={r}
               aria-current={active ? "true" : undefined}
-              className={`rounded-xl border-[3px] border-pop-night px-4 py-2 text-left shadow-pop-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none ${
+              className={`min-h-[44px] rounded-xl border-[3px] border-pop-night px-4 py-2 text-left shadow-pop-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none ${
                 active ? "bg-pop-night text-pop-cream" : "bg-white text-pop-night hover:bg-pop-yellow"
               }`}
             >
