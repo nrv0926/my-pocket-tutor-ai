@@ -7,6 +7,10 @@ export type Grade = "K" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8";
 
 export const GRADES: Grade[] = ["K", "1", "2", "3", "4", "5", "6", "7", "8"];
 
+export function gradeName(grade: string): string {
+  return grade === "K" ? "Kindergarten" : `Grade ${grade}`;
+}
+
 /**
  * Subjects the app generates plans for, named as Ontario names them.
  *
@@ -68,6 +72,21 @@ export function normalizeSubject(stored: StoredSubject | string): Subject {
     default:
       return "language";
   }
+}
+
+/**
+ * Ontario's own name for each subject, for anywhere a person reads one.
+ * tests/subjectNames.test.ts holds these to data/ontario/subjects.json.
+ */
+export const SUBJECT_NAMES: Record<Subject, string> = {
+  language: "Language",
+  mathematics: "Mathematics",
+  "science-technology": "Science and Technology",
+  french: "French as a Second Language",
+};
+
+export function subjectName(stored: StoredSubject | string): string {
+  return SUBJECT_NAMES[normalizeSubject(stored)];
 }
 
 export type LearningNeed = "adhd" | "dyslexia" | "anxiety" | "esl" | "other";
