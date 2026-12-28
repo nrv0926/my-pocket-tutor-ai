@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import CaptureItem, { type CaptureRow, type Verdict } from "./CaptureItem";
 import { newCaptureKey } from "@/lib/captureKey";
 import type { ModeOfSupport } from "@/types/progress";
 import type { Worksheet } from "@/types/session";
@@ -19,37 +20,10 @@ import type { Worksheet } from "@/types/session";
  * through the same save — see lib/actions/practice.ts.
  */
 
-type Verdict = "correct" | "wrong" | "skipped" | "unsure";
-
-export interface CaptureRow {
-  itemId: string;
-  verdict: Verdict;
-  mode: ModeOfSupport;
-  excluded: boolean;
-}
+export type { CaptureRow };
 
 /** Standing accommodations from the profile. See migration 0011. */
 export type Accommodation = "read_aloud" | "timed_never_counts" | "plain_literal_wording";
-
-const VERDICTS: { v: Verdict; label: string; hint: string }[] = [
-  { v: "correct", label: "Right", hint: "Got it" },
-  { v: "wrong", label: "Wrong", hint: "Did not get it" },
-  { v: "skipped", label: "Skipped", hint: "Did not try it" },
-  // The honest option. A mumbled answer, handwriting she cannot read back:
-  // without this she has to guess right or wrong, and a guess is worse
-  // evidence than an admission. Saves as pending_review, carries no score,
-  // and stays out of the decision until she confirms it.
-  { v: "unsure", label: "Not sure", hint: "Could not tell — decide later" },
-];
-
-// Plain words. The difference that matters is the last one: help that did
-// not hand over the thing being tested still counts as their own work.
-const MODES: { m: ModeOfSupport; label: string }[] = [
-  { m: "independent", label: "On their own" },
-  { m: "prompted", label: "Needed a nudge" },
-  { m: "modelled", label: "I showed them" },
-  { m: "accommodated", label: "Help, but not this skill" },
-];
 
 export default function CaptureCard({
   worksheet,
@@ -123,7 +97,7 @@ export default function CaptureCard({
   ).length;
 
   return (
-    <div className="rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm">
+    <div className="rounded-2xl border-[3px] border-pop-night bg-white p-4 shadow-pop-sm sm:p-5">
       <header className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-display text-xl text-pop-night">How did it go?</h2>
         <p className="text-sm text-pop-night/60">
@@ -138,78 +112,17 @@ export default function CaptureCard({
         differently, then save. {done ? "" : "Saving finishes the session."}
       </p>
 
-      <ol className="space-y-4">
+      <ol className="space-y-3">
         {worksheet.questions.map((q, i) => {
-          const row = rows[i];
-          const expected = answers.get(q.id);
           return (
-            <li
+            <CaptureItem
               key={q.id}
-              className={`rounded-xl border-[3px] p-3 ${
-                row.excluded
-                  ? "border-dashed border-pop-night/40 bg-pop-cream/60"
-                  : "border-pop-night bg-pop-cream"
-              }`}
-            >
-              <div className="mb-2">
-                <span className="font-display text-sm text-pop-night/60">
-                  {i + 1}.
-                </span>{" "}
-                <span className="text-pop-night">{q.prompt}</span>
-                {expected && (
-                  <p className="mt-0.5 text-sm text-pop-night/60">
-                    Expected: {expected}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {VERDICTS.map((v) => (
-                  <button
-                    key={v.v}
-                    type="button"
-                    aria-pressed={row.verdict === v.v}
-                    title={v.hint}
-                    onClick={() => set(i, { verdict: v.v })}
-                    className={`min-h-[3rem] rounded-lg border-[3px] border-pop-night text-sm font-semibold ${
-                      row.verdict === v.v
-                        ? "bg-pop-cyan text-pop-night"
-                        : "bg-white text-pop-night/70 hover:bg-pop-cream"
-                    }`}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {MODES.map((m) => (
-                  <button
-                    key={m.m}
-                    type="button"
-                    aria-pressed={row.mode === m.m}
-                    onClick={() => set(i, { mode: m.m })}
-                    className={`min-h-[2.75rem] rounded-lg border-[3px] border-pop-night px-2 text-xs font-semibold leading-tight ${
-                      row.mode === m.m
-                        ? "bg-pop-pink text-pop-night"
-                        : "bg-white text-pop-night/70 hover:bg-pop-cream"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-
-              <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-pop-night/70">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5"
-                  checked={row.excluded}
-                  onChange={(e) => set(i, { excluded: e.target.checked })}
-                />
-                Don&apos;t count this one — it doesn&apos;t test the skill
-              </label>
-            </li>
+              number={i + 1}
+              prompt={q.prompt}
+              expected={answers.get(q.id)}
+              row={rows[i]}
+              onChange={(patch) => set(i, patch)}
+            />
           );
         })}
       </ol>
@@ -264,13 +177,13 @@ export default function CaptureCard({
               placeholder="Why, if you want to remember (optional)"
               onChange={(e) => setReason(e.target.value)}
               onBlur={() => void onExcludeSession(true, reason)}
-              className="mt-2 w-full rounded-lg border-[3px] border-pop-night bg-white px-3 py-2 text-sm text-pop-night"
+              className="mt-2 min-h-[44px] w-full rounded-lg border-[3px] border-pop-night bg-white px-3 py-2 text-base text-pop-night"
             />
           )}
         </div>
       )}
 
-      <div className="sticky bottom-3 mt-5">
+      <div className="sticky bottom-3 mt-5 rounded-[2rem] bg-white/95 p-1.5">
         <button
           type="button"
           disabled={saving}

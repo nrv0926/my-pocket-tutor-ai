@@ -84,6 +84,14 @@ export default async function ChildProgressPage({
 
   const nextStep = isClass ? null : recommend(observations);
 
+  // Read-only: what has been recorded question by question. Without it this
+  // page said "No sessions yet" to an adult who had just saved a worksheet.
+  const counted = observations.filter(
+    (o) => o.attempt === 1 && o.sessionClosedAt && o.status === "scored" && o.maxPoints,
+  );
+  const sittings = new Set(counted.map((o) => o.sessionId)).size;
+  const rightFirstGo = counted.filter((o) => (o.score ?? 0) >= (o.maxPoints ?? 0)).length;
+
   const records: ProgressRecord[] = (recordsRes.data ?? []).map((r) => ({
     id: r.id,
     childId: r.child_id,
@@ -139,7 +147,7 @@ export default async function ChildProgressPage({
 
   // -------------- render --------------
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-pop-magenta">
@@ -147,14 +155,14 @@ export default async function ChildProgressPage({
           </p>
           <h1 className="mt-1 font-display text-3xl text-pop-night">How things are going.</h1>
           <p className="mt-1 text-sm text-pop-night/60">
-            Grade {child.grade} · {child.location}
+            {child.grade === "K" ? "Kindergarten" : `Grade ${child.grade}`}
           </p>
         </div>
         <Link
-          href="/session/new"
-          className="rounded-full bg-pop-pink px-4 py-2 text-sm font-semibold text-pop-night hover:bg-pop-yellow"
+          href={`/start?child=${params.childId}`}
+          className="inline-flex min-h-[44px] items-center rounded-full bg-pop-pink px-4 py-2 text-sm font-semibold text-pop-night hover:bg-pop-yellow"
         >
-          New session
+          New plan
         </Link>
       </header>
 
@@ -171,7 +179,9 @@ export default async function ChildProgressPage({
 
       {records.length === 0 ? (
         <p className="mt-8 rounded-2xl border border-dashed border-pop-night bg-white p-8 text-center text-sm text-pop-night/60 shadow-pop-sm">
-          No sessions yet. Run a learning session and your progress will appear here.
+          {sittings > 0
+            ? `${sittings} worksheet${sittings === 1 ? "" : "s"} recorded so far: ${rightFirstGo} of ${counted.length} questions right. Answer "too easy, just right or too hard" under a worksheet and the skills it practised show up here too.`
+            : "Nothing recorded yet. Make a plan, do the worksheet and say how it went, and this page fills in."}
         </p>
       ) : (
         <div className="mt-8 space-y-6">

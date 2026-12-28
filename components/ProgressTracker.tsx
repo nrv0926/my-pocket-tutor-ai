@@ -17,7 +17,8 @@ export default function ProgressTracker({
         <h3 className="mb-3 font-display text-lg text-pop-night">Recent skills</h3>
         {summary.recentSkills.length === 0 ? (
           <p className="text-sm text-pop-night/60">
-            No sessions yet. Once you create one, recent skills will appear here.
+            Nothing here yet. Skills show up once you answer &ldquo;too easy, just right
+            or too hard&rdquo; under a worksheet.
           </p>
         ) : (
           <ul className="divide-y-[2px] divide-pop-night/15">
