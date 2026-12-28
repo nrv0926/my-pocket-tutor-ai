@@ -620,6 +620,59 @@ instead of from paper. That is a real but modest gain for reading.
 
 ---
 
+## Phone pass — 2026-12-28
+
+**Why.** The owner opened the live site on a phone and said it was off. It
+was measured on a 390 px screen before anything changed, and no new look was
+drawn: the problems were width, reach and too many choices.
+
+**What was wrong, and is fixed.** The dashboard was 643 px wide on every
+phone. The profile form asked for eight things before its button; it asks
+for two, and the rest is under "Add more detail".
+The box an adult types in started 2.2 screens down the new-plan form; it is
+on the first screen. The form offered Science and Technology, which the app
+does not write plans for, and the server accepted it; the list now comes
+from `SUBJECTS` and the server refuses anything else. The plan page opened
+with six buttons of equal weight; it opens with two. A question on the record
+card was 440 px of buttons; it is one row of marks and one picker, with every
+option kept. Buttons and chips are at least 44 px tall, no text field is
+small enough to make an iPhone zoom in, and a first-time visitor lands on the
+profile form instead of a dashboard of zeros.
+
+**How it was checked.** Three walks from sign-in to a plan (parent, teacher,
+homeschooler), on-screen practice and upload, at 390 px against a local
+stand-in for Supabase running the real schema and policies, then again
+against the production build. No screen scrolls sideways at 320, 360 or
+390 px; widening the menu button to 44 px briefly made the public pages do
+so at 360 px, which is why the header's name can now give way and a test
+holds it. None of it was run on a real phone, against the live database, or
+with the real model.
+
+### Left for a decision — in the order they matter
+
+- **One way to say how it went.** A plan page asks twice: "too easy, just
+  right or too hard" writes `progress_records`, and the record card (or
+  on-screen practice) writes `item_observations`. The progress page shows
+  the first as tiles and the second as the next step, so an adult who does
+  only one sees half a page. Folding the feedback question into the save is
+  a change to what is stored, so it was not made in a layout pass. For now
+  the page says what has been recorded instead of "No sessions yet".
+- **Report-card mode ignores the curriculum pick.** `buildReportCardPrompt`
+  takes the comment and the profile only. The form no longer offers what it
+  would ignore; teaching the prompt to use an expectation is a prompt change
+  and a version bump.
+- **Sign in by typing the code.** With the token-hash email templates set
+  on the Supabase project, the emailed link opens in any browser. A code
+  typed into the page would save the trip to the mail app and back, which
+  on a phone is where people get lost.
+- **`/worksheet/[id]` is no longer linked from anywhere.** The plan page's
+  worksheet section and `/print` cover it. Delete it or give it a job.
+- **The other five Ontario subjects, and Kindergarten.** Unchanged by this
+  pass: three subjects are offered, and Kindergarten has no curriculum
+  transcribed.
+
+---
+
 ## Permanent non-goals
 
 - A chatbot that replaces a teacher.
