@@ -21,25 +21,25 @@ export default function UploadBox({
 
       <div
         className={[
-          "rounded-2xl border-2 border-dashed p-6 text-center transition",
+          "rounded-2xl border-2 border-dashed p-5 text-center transition",
           confirmed ? "border-pop-night bg-pop-cyan" : "border-pop-night bg-pop-cream opacity-60",
         ].join(" ")}
       >
         <p className="font-display text-lg text-pop-night">
-          {file ? `Selected: ${file.name}` : "Drop a worksheet, photo, or PDF"}
+          {file ? `Selected: ${file.name}` : "Take a photo or choose a file"}
         </p>
         <p className="mt-1 text-sm text-pop-night/60">
           PNG, JPG, WEBP, PDF, or TXT · up to 10&nbsp;MB
         </p>
         <label
           className={[
-            "mt-4 inline-flex cursor-pointer items-center rounded-full px-5 py-2 text-sm font-semibold",
+            "mt-4 inline-flex min-h-[48px] cursor-pointer items-center rounded-full px-6 py-2 text-sm font-semibold",
             confirmed
               ? "bg-pop-pink text-pop-night hover:bg-pop-yellow"
               : "cursor-not-allowed bg-pop-night/25 text-pop-night/60",
           ].join(" ")}
         >
-          Choose file
+          {file ? "Choose a different one" : "Choose"}
           <input
             type="file"
             className="hidden"
@@ -52,6 +52,9 @@ export default function UploadBox({
             }}
           />
         </label>
+        {!confirmed && (
+          <p className="mt-3 text-sm font-medium text-pop-night">Tick the box above first.</p>
+        )}
       </div>
 
       <p className="text-xs text-pop-night/60">

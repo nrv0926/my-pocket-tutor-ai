@@ -26,10 +26,10 @@ export default function PrivacyWarning({
         anything else that could identify them. <strong>Is this safe to
         analyze?</strong>
       </p>
-      <label className="mt-4 inline-flex items-start gap-2 text-sm">
+      <label className="mt-4 flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border-[3px] border-pop-night bg-white p-3 text-sm">
         <input
           type="checkbox"
-          className="mt-0.5 h-4 w-4 rounded border-pop-night text-pop-magenta focus:ring-forest-500"
+          className="mt-0.5 h-6 w-6 shrink-0 rounded border-pop-night text-pop-magenta focus:ring-forest-500"
           checked={checked}
           onChange={(e) => {
             setChecked(e.target.checked);

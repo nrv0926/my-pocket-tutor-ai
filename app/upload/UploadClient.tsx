@@ -9,13 +9,14 @@ import { shrinkImage } from "@/lib/imageShrink";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { UPLOADS_BUCKET } from "@/lib/uploadBucket";
 import { imageSizeReason, kindOf, rejectReason } from "@/lib/uploadRules";
+import { gradeName } from "@/types/child";
 
 type Stage = "preparing" | "uploading" | "reading";
 
 const STAGE_LABEL: Record<Stage, string> = {
   preparing: "Getting the file ready…",
   uploading: "Uploading…",
-  reading: "Reading the document… this can take a minute or two.",
+  reading: "Reading it and writing the plan. It takes a minute or two, so keep this page open.",
 };
 
 export default function UploadClient({
@@ -64,20 +65,26 @@ export default function UploadClient({
 
   return (
     <div className="space-y-5">
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium text-pop-night/80">Whose is it?</span>
-        <select
-          value={childId}
-          onChange={(e) => setChildId(e.target.value)}
-          className="w-full rounded-xl border-[3px] border-pop-night bg-pop-cream px-3 py-2.5 outline-none focus:border-pop-night focus:bg-white focus:ring-4 focus:ring-pop-pink/30"
-        >
-          {learners.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nickname} (Grade {c.grade})
-            </option>
-          ))}
-        </select>
-      </label>
+      {learners.length > 1 ? (
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-pop-night/80">Whose is it?</span>
+          <select
+            value={childId}
+            onChange={(e) => setChildId(e.target.value)}
+            className="min-h-[48px] w-full rounded-xl border-[3px] border-pop-night bg-pop-cream px-3 py-2.5 outline-none focus:border-pop-night focus:bg-white focus:ring-4 focus:ring-pop-pink/30"
+          >
+            {learners.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nickname} ({gradeName(c.grade)})
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="text-sm text-pop-night/80">
+          For <b className="text-pop-night">{learners[0]?.nickname}</b> · {gradeName(learners[0]?.grade ?? "")}
+        </p>
+      )}
 
       <UploadBox onFileReady={setFile} />
 
@@ -87,29 +94,27 @@ export default function UploadClient({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={!file || !childId || busy || Boolean(localReason)}
-          onClick={async () => {
-            if (!file) return;
-            setError(null);
-            try {
-              const failure = await send(file);
-              if (failure) setError(failure);
-            } catch (err) {
-              if (isRedirectSignal(err)) throw err;
-              setError(COULD_NOT_REACH);
-            } finally {
-              setStage(null);
-            }
-          }}
-          className="rounded-full border-[3px] border-pop-night bg-pop-pink px-5 py-3 font-display text-xs uppercase tracking-wide text-pop-night shadow-pop-sm transition-all hover:bg-pop-yellow disabled:opacity-50"
-        >
-          {busy ? "Working on it…" : "Analyze this"}
-        </button>
-        {stage && <LoadingState label={STAGE_LABEL[stage]} />}
-      </div>
+      {stage && <LoadingState label={STAGE_LABEL[stage]} />}
+      <button
+        type="button"
+        disabled={!file || !childId || busy || Boolean(localReason)}
+        onClick={async () => {
+          if (!file) return;
+          setError(null);
+          try {
+            const failure = await send(file);
+            if (failure) setError(failure);
+          } catch (err) {
+            if (isRedirectSignal(err)) throw err;
+            setError(COULD_NOT_REACH);
+          } finally {
+            setStage(null);
+          }
+        }}
+        className="min-h-[56px] w-full rounded-full border-[3px] border-pop-night bg-pop-pink px-6 py-3 font-display text-base uppercase tracking-wide text-pop-night shadow-pop transition-all hover:bg-pop-yellow disabled:opacity-50"
+      >
+        {busy ? "Working on it…" : "Make the plan"}
+      </button>
 
       {error && (
         <p className="rounded-xl border-[3px] border-pop-night bg-pop-tangerine px-3 py-2 text-sm text-pop-night">

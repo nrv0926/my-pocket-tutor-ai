@@ -28,7 +28,7 @@ export default async function UploadPage() {
   if (!children || children.length === 0) redirect("/children/new");
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
       <header className="mb-6">
         <p className="text-xs font-semibold uppercase tracking-widest text-pop-magenta">
           Secure upload
@@ -37,9 +37,7 @@ export default async function UploadPage() {
           Share a report card or worksheet.
         </h1>
         <p className="mt-2 text-pop-night/80">
-          A photo of the page is fine — we read it as it is, columns and all.
-          The file goes to a private bucket and is deleted the moment the plan
-          is written.
+          A photo of the page is fine. We read it as it is, columns and all.
         </p>
       </header>
 
