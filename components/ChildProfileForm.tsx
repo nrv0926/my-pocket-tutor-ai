@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Accommodation, ChildInput, Grade, LearningNeed, Role } from "@/types/child";
-import { ACCOMMODATIONS, GRADES } from "@/types/child";
+import { ACCOMMODATIONS, GRADES, gradeName } from "@/types/child";
 import type { LearnerKind } from "@/types/child";
 import { learnerCopy } from "@/lib/roleCopy";
+import ChipGroup from "@/components/ChipGroup";
+import Fold from "@/components/Fold";
 
 
 const NEEDS: { id: LearningNeed; label: string }[] = [
@@ -42,10 +44,16 @@ export default function ChildProfileForm({
   const [kind, setKind] = useState<LearnerKind>(initial?.kind ?? "student");
   const copy = learnerCopy(role, kind);
   const editing = initial !== undefined;
+  const more = useRef<HTMLDetailsElement>(null);
 
   return (
     <form
-      className="space-y-6 rounded-2xl border-[3px] border-pop-night bg-white p-6 shadow-pop-sm"
+      className="space-y-6 rounded-2xl border-[3px] border-pop-night bg-white p-5 shadow-pop-sm sm:p-6"
+      // A browser will not submit past an invalid field it cannot show, and
+      // says nothing: the button just stops working. Open the fold instead.
+      onInvalidCapture={() => {
+        if (more.current) more.current.open = true;
+      }}
       onSubmit={async (event) => {
         event.preventDefault();
         const f = new FormData(event.currentTarget);
@@ -79,7 +87,7 @@ export default function ChildProfileForm({
               type="button"
               aria-pressed={kind === k}
               onClick={() => setKind(k)}
-              className={`flex-1 rounded-lg border-[3px] border-pop-night px-3 py-2 font-display text-xs uppercase tracking-wide ${
+              className={`min-h-[44px] flex-1 rounded-lg border-[3px] border-pop-night px-3 py-2 font-display text-xs uppercase tracking-wide ${
                 kind === k ? "bg-pop-night text-pop-cream" : "bg-white text-pop-night hover:bg-pop-yellow"
               }`}
             >
@@ -100,156 +108,129 @@ export default function ChildProfileForm({
         />
       </Field>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {kind === "student" && (
-          <Field label="Age">
-            <input
-              name="age"
-              type="number"
-              min={4}
-              max={14}
-              defaultValue={initial?.age ?? ""}
-              placeholder="7"
+      <Field label="Grade">
+        <select name="grade" required defaultValue={initial?.grade ?? ""} className={inputCls}>
+          <option value="" disabled>
+            Choose
+          </option>
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {gradeName(g)}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      {/* Two answers are enough for a first plan. The rest sharpens later
+          ones, and asking for all of it first put three screens of form
+          between a tired adult and anything useful. Closed fields still
+          submit, so nothing typed in here is lost by folding it away. */}
+      <Fold ref={more} title="Add more detail" hint="Optional. You can do it later." defaultOpen={editing}>
+        <div className="grid gap-4 md:grid-cols-2">
+          {kind === "student" && (
+            <Field label="Age">
+              <input
+                name="age"
+                type="number"
+                inputMode="numeric"
+                min={4}
+                max={14}
+                defaultValue={initial?.age ?? ""}
+                placeholder="7"
+                className={inputCls}
+              />
+            </Field>
+          )}
+          <Field label="Location">
+            <select name="location" defaultValue={initial?.location ?? "ON-CA"} className={inputCls}>
+              <option value="ON-CA">Ontario, Canada</option>
+              <option value="other">Other (we&apos;ll default to Ontario)</option>
+            </select>
+          </Field>
+        </div>
+
+        <Field label={copy.concernLabel}>
+          <textarea
+            name="mainConcern"
+            maxLength={NOTE_LIMIT}
+            defaultValue={initial?.mainConcern ?? ""}
+            rows={2}
+            placeholder={copy.concernPlaceholder}
+            className={inputCls}
+          />
+        </Field>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label={copy.strengthsLabel}>
+            <textarea
+              name="strengths"
+              maxLength={NOTE_LIMIT}
+              defaultValue={initial?.strengths ?? ""}
+              rows={3}
+              placeholder={copy.strengthsPlaceholder}
               className={inputCls}
             />
           </Field>
-        )}
-        <Field label="Grade">
-          <select name="grade" required defaultValue={initial?.grade ?? ""} className={inputCls}>
-            <option value="" disabled>
-              Choose
-            </option>
-            {GRADES.map((g) => (
-              <option key={g} value={g}>
-                {g === "K" ? "Kindergarten" : `Grade ${g}`}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Location">
-          <select name="location" defaultValue={initial?.location ?? "ON-CA"} className={inputCls}>
-            <option value="ON-CA">Ontario, Canada</option>
-            <option value="other">Other (we&apos;ll default to Ontario)</option>
-          </select>
-        </Field>
-      </div>
-
-      <Field label={copy.concernLabel}>
-        <textarea
-          name="mainConcern"
-          maxLength={NOTE_LIMIT}
-          defaultValue={initial?.mainConcern ?? ""}
-          rows={2}
-          placeholder={copy.concernPlaceholder}
-          className={inputCls}
-        />
-      </Field>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label={copy.strengthsLabel}>
-          <textarea
-            name="strengths"
-            maxLength={NOTE_LIMIT}
-            defaultValue={initial?.strengths ?? ""}
-            rows={3}
-            placeholder={copy.strengthsPlaceholder}
-            className={inputCls}
-          />
-        </Field>
-        <Field label={copy.weaknessesLabel}>
-          <textarea
-            name="weaknesses"
-            maxLength={NOTE_LIMIT}
-            defaultValue={initial?.weaknesses ?? ""}
-            rows={3}
-            placeholder={copy.weaknessesPlaceholder}
-            className={inputCls}
-          />
-        </Field>
-      </div>
-
-      <Field label="Learning needs (optional — used to adapt the plan)">
-        <div className="flex flex-wrap gap-2">
-          {NEEDS.map((n) => {
-            const active = needs.includes(n.id);
-            return (
-              <button
-                key={n.id}
-                type="button"
-                onClick={() =>
-                  setNeeds((prev) =>
-                    prev.includes(n.id) ? prev.filter((p) => p !== n.id) : [...prev, n.id]
-                  )
-                }
-                className={[
-                  "rounded-full border px-3 py-1.5 text-sm",
-                  active
-                    ? "border-pop-night bg-pop-cyan text-pop-magenta"
-                    : "border-pop-night text-pop-night/80 hover:border-pop-night",
-                ].join(" ")}
-              >
-                {n.label}
-              </button>
-            );
-          })}
+          <Field label={copy.weaknessesLabel}>
+            <textarea
+              name="weaknesses"
+              maxLength={NOTE_LIMIT}
+              defaultValue={initial?.weaknesses ?? ""}
+              rows={3}
+              placeholder={copy.weaknessesPlaceholder}
+              className={inputCls}
+            />
+          </Field>
         </div>
-        <p className="mt-2 text-xs text-pop-night/60">
-          We use these to soften the plan. We never diagnose.
-        </p>
-      </Field>
 
-      {kind === "student" && (
-        <Field label="How you help (optional — so you don't re-tick it every week)">
-          <div className="flex flex-wrap gap-2">
-            {ACCOMMODATIONS.map((a) => {
-              const active = accommodations.includes(a.id);
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  title={a.hint}
-                  aria-pressed={active}
-                  onClick={() =>
-                    setAccommodations((prev) =>
-                      prev.includes(a.id)
-                        ? prev.filter((p) => p !== a.id)
-                        : [...prev, a.id]
-                    )
-                  }
-                  className={[
-                    "rounded-full border px-3 py-1.5 text-sm",
-                    active
-                      ? "border-pop-night bg-pop-pink text-pop-night"
-                      : "border-pop-night text-pop-night/80 hover:border-pop-night",
-                  ].join(" ")}
-                >
-                  {a.label}
-                </button>
-              );
-            })}
-          </div>
+        <Field label="Learning needs (optional — used to adapt the plan)">
+          <ChipGroup
+            options={NEEDS}
+            selected={needs}
+            onToggle={(id) =>
+              setNeeds((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]))
+            }
+          />
           <p className="mt-2 text-xs text-pop-night/60">
-            Reading a question aloud is not the skill being tested, so it still
-            counts as their own work. We set this for you each session instead
-            of asking you to tick it on every question.
+            We use these to soften the plan. We never diagnose.
           </p>
         </Field>
-      )}
 
-      <Field label={copy.goalLabel}>
-        <textarea
-          name="parentGoal"
-          maxLength={NOTE_LIMIT}
-          defaultValue={initial?.parentGoal ?? ""}
-          rows={2}
-          placeholder={copy.goalPlaceholder}
-          className={inputCls}
-        />
-      </Field>
+        {kind === "student" && (
+          <Field label="How you help (optional — so you don't re-tick it every week)">
+            <ChipGroup
+              tone="pink"
+              options={ACCOMMODATIONS}
+              selected={accommodations}
+              onToggle={(id) =>
+                setAccommodations((prev) =>
+                  prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
+                )
+              }
+            />
+            <p className="mt-2 text-xs text-pop-night/60">
+              Reading a question aloud is not the skill being tested, so it still
+              counts as their own work. We set this for you each session instead
+              of asking you to tick it on every question.
+            </p>
+          </Field>
+        )}
+
+        <Field label={copy.goalLabel}>
+          <textarea
+            name="parentGoal"
+            maxLength={NOTE_LIMIT}
+            defaultValue={initial?.parentGoal ?? ""}
+            rows={2}
+            placeholder={copy.goalPlaceholder}
+            className={inputCls}
+          />
+        </Field>
+      </Fold>
 
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded-full bg-pop-pink px-6 py-3 font-semibold text-pop-night shadow hover:bg-pop-yellow disabled:opacity-60"
+        className="min-h-[52px] w-full rounded-full border-[3px] border-pop-night bg-pop-pink px-6 py-3 font-display text-sm uppercase tracking-wide text-pop-night shadow-pop-sm hover:bg-pop-yellow disabled:opacity-60"
       >
         {editing
           ? submitting

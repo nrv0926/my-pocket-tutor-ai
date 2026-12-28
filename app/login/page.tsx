@@ -17,9 +17,10 @@ export default function LoginPage() {
         <p className="font-display text-xs uppercase tracking-widest text-pop-magenta">
           Sign in
         </p>
-        <h1 className="mt-2 font-display text-4xl uppercase leading-none text-pop-night">Welcome back</h1>
+        <h1 className="mt-2 font-display text-4xl uppercase leading-none text-pop-night">Your email, then a link</h1>
         <p className="mt-2 text-sm font-medium text-pop-night/80">
-          We&apos;ll email you a magic link — no password to remember.
+          No password. We email you a link and it signs you in. New here? It is
+          the same step.
         </p>
       </header>
 
@@ -54,10 +55,20 @@ function LoginForm() {
     return (
       <div className="rounded-2xl border-[3px] border-pop-night bg-pop-lime p-7 shadow-pop">
         <h2 className="font-display text-xl uppercase text-pop-night">Check your inbox</h2>
-        <p className="mt-2 text-sm font-medium text-pop-night/80">
-          We sent a sign-in link to <strong>{email}</strong>. It&apos;s good for the
-          next hour, and it has to be opened in this browser.
+        <p className="mt-2 break-words text-sm font-medium text-pop-night/80">
+          We sent a link to <strong>{email}</strong>. Open that email and tap the
+          link to finish. It works once, and for one hour.
         </p>
+        <p className="mt-3 text-sm font-medium text-pop-night/80">
+          Nothing after a minute? Look in spam or junk.
+        </p>
+        <button
+          type="button"
+          onClick={() => setStatus("idle")}
+          className="mt-4 inline-flex min-h-[44px] items-center rounded-full border-[3px] border-pop-night bg-white px-4 py-2 text-sm font-semibold text-pop-night"
+        >
+          Use a different email
+        </button>
         <ReturnTarget />
       </div>
     );
@@ -92,6 +103,10 @@ function LoginForm() {
           type="email"
           required
           autoComplete="email"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          enterKeyHint="send"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="alex@email.com"
@@ -104,7 +119,7 @@ function LoginForm() {
         disabled={status === "sending"}
         className="w-full rounded-full border-[3px] border-pop-night bg-pop-pink px-5 py-3 font-display text-sm uppercase tracking-wide text-pop-night shadow-pop transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-pop-sm disabled:opacity-60"
       >
-        {status === "sending" ? "Sending link..." : "Send magic link"}
+        {status === "sending" ? "Sending..." : "Email me the link"}
       </button>
 
       {error && <p className="rounded-xl border-[3px] border-pop-night bg-pop-tangerine p-3 text-sm font-semibold text-pop-night">{error}</p>}
