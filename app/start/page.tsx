@@ -5,6 +5,7 @@ import { continuityFor } from "@/lib/continuity";
 import { getRole } from "@/lib/role";
 import { roleCopy } from "@/lib/roleCopy";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { gradeName } from "@/types/child";
 import type { ProgressRecord } from "@/types/progress";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +66,7 @@ export default async function StartPage({
 
   const doors = [
     {
-      href: `/session/new?child=${child.id}`,
+      href: `/session/new?child=${child.id}&mode=description`,
       title: "Describe what's difficult",
       line: copy.startDescribe,
       tone: "bg-pop-pink",
@@ -88,7 +89,7 @@ export default async function StartPage({
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <header className="mb-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-pop-magenta">
-          {child.nickname} · Grade {child.grade}
+          {child.nickname} · {gradeName(child.grade)}
         </p>
         <h1 className="mt-1 font-display text-4xl leading-[1.05] text-pop-night">
           What would you like help with?

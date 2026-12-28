@@ -38,6 +38,7 @@ export default function ExpectationPicker({
   grade,
   onGradeChange,
   childGrade,
+  optional = true,
   value,
   onChange,
 }: {
@@ -47,6 +48,8 @@ export default function ExpectationPicker({
   onGradeChange?: (grade: GradeId) => void;
   /** The grade on the profile, so a deliberate step down can be named. */
   childGrade?: GradeId;
+  /** False where picking one is the whole point, so the heading stops saying it can be skipped. */
+  optional?: boolean;
   value: string;
   onChange: (code: string, program?: Program["id"]) => void;
 }) {
@@ -164,7 +167,7 @@ export default function ExpectationPicker({
   return (
     <div className="rounded-2xl border-[3px] border-pop-night bg-white p-4">
       <p className="font-display text-sm uppercase tracking-widest text-pop-night">
-        What are you teaching? <span className="text-pop-night/50">(optional)</span>
+        What are you teaching?{optional && <span className="text-pop-night/50"> (optional)</span>}
       </p>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -283,7 +286,7 @@ export default function ExpectationPicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Try &ldquo;syllable&rdquo;, &ldquo;spelling&rdquo;, or a code"
-              className="w-full rounded-xl border-[3px] border-pop-night bg-white px-3 py-2 text-sm outline-none focus:ring-4 focus:ring-pop-pink/30"
+              className="min-h-[48px] w-full rounded-xl border-[3px] border-pop-night bg-white px-3 py-2 text-base outline-none focus:ring-4 focus:ring-pop-pink/30"
             />
           </label>
 

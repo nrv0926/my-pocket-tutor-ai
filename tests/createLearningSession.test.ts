@@ -271,6 +271,17 @@ describe("createLearningSession", () => {
     });
   });
 
+  it("refuses a new plan for a subject the app does not offer", async () => {
+    // Saved rows may still hold it, so the schema accepts it. A new plan
+    // would have no transcribed expectations to stand on (CLAUDE.md §6).
+    const err = (await runPaste("science-technology")) as Error;
+
+    expect(err.message).toMatch(/Science and Technology/);
+    expect(err.message).toMatch(/Language, Mathematics, French as a Second Language/);
+    expect(calls.some((c) => c.table === "rpc:consume_ai_quota"), "quota was spent").toBe(false);
+    expect(calls.some((c) => c.table === "learning_sessions"), "a row was saved").toBe(false);
+  });
+
   it("rejects input that fails validation before touching the model", async () => {
     const err = (await createLearningSession({
       childId: "not-a-uuid",

@@ -28,6 +28,8 @@ import type { GradeId } from "@/types/curriculum";
 import type { Accommodation, Grade, LearningNeed, Subject } from "@/types/child";
 import {
   STORED_SUBJECTS,
+  SUBJECTS,
+  SUBJECT_NAMES,
   normalizeSubject,
   type AchievementLevel,
   type StoredSubject,
@@ -230,6 +232,16 @@ export async function createLearningSession(input: {
 
   // Rows written before the taxonomy fix stored Reading/Writing as subjects.
   const subject = normalizeSubject(parsed.subject);
+
+  // The schema above accepts every subject a saved row can hold, so an old
+  // session still opens. A NEW plan is only written for a subject with
+  // expectations transcribed behind it (CLAUDE.md §6): a form once went on
+  // offering Science and Technology after the app had stopped supporting it.
+  if (!SUBJECTS.includes(subject)) {
+    throw new UserFacingError(
+      `We don't write plans for ${SUBJECT_NAMES[subject]} yet. Choose ${SUBJECTS.map((s) => SUBJECT_NAMES[s]).join(", ")}.`,
+    );
+  }
 
   // The grade the plan is aimed at, which is not always the grade on the
   // profile. Looking the code up under the profile's grade instead would
